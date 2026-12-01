@@ -1,3 +1,4 @@
+import { heatmapStateIcons } from "./heatmap-state-icons";
 import "./chart-setup";
 import { Chart, type ChartConfiguration } from "chart.js";
 import type { MatrixDataPoint } from "chartjs-chart-matrix";
@@ -190,9 +191,11 @@ export function mountHeatmapChart<P extends MatrixDataPoint>(
 	textColor: string,
 	/** Column tick text, e.g. only the weeks where the month changes. */
 	xTickLabels?: string[],
+	stateIcons?: string[],
 ): void {
 	const config: ChartConfiguration<"matrix", P[], string> = {
 		type: "matrix",
+		plugins: stateIcons ? [heatmapStateIcons(stateIcons, textColor)] : [],
 		data: {
 			datasets: [
 				{

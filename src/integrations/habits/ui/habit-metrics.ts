@@ -1,3 +1,4 @@
+import { mappingIconForDay, mappingValueLabel } from "../mapping-habit";
 import { calendarWeekNumber } from "@/utils/date/calendar-week";
 import {
 	App,
@@ -542,7 +543,7 @@ export class HabitMetrics extends MarkdownRenderChild {
 		const lines = [dateLabel, stateLabel[point.state]];
 		const skipsValue: HeatmapState[] = ["future", "prestart", "notdue", "outside"];
 		if (habit.type !== "binary" && !skipsValue.includes(point.state)) {
-			lines.push(`${formatValue(point.value)}${unit ? ` ${unit}` : ""}`);
+			lines.push(habit.type === "mapping" ? mappingValueLabel(habit, point.key) || t("Not recorded") : `${formatValue(point.value)}${unit ? ` ${unit}` : ""}`);
 		}
 		if (point.rescheduledFrom) {
 			const fromDate = fromDateKey(point.rescheduledFrom);
@@ -654,9 +655,9 @@ export class HabitMetrics extends MarkdownRenderChild {
 			"var(--background-primary)",
 		);
 
-		const backgrounds = points.map((p) =>
-			this.heatmapFill(p.state, accent, red, neutral),
-		);
+		const stateIcons = habit.type === "mapping" ? points.map(point =>
+   ["future", "prestart", "notdue", "outside"].includes(point.state) ? "" : mappingIconForDay(habit, point.key)) : undefined;
+  const backgrounds = points.map((p, i) => stateIcons?.[i] ? "transparent" : this.heatmapFill(p.state, accent, red, neutral));
 		const borders = points.map((p, i) =>
 			this.heatmapBorder(
 				p.state,
@@ -677,11 +678,12 @@ export class HabitMetrics extends MarkdownRenderChild {
 			{
 				background: backgrounds,
 				border: borders.map((b) => b.color),
-				borderWidth: borders.map((b) => b.width),
+				borderWidth: borders.map((b, i) => stateIcons?.[i] ? 0 : b.width),
 			},
 			(point) => this.heatmapTooltip(point, habit),
 			text,
 			xTickLabels,
+			stateIcons,
 		);
 	}
 
@@ -1221,6 +1223,7 @@ export class HabitMetrics extends MarkdownRenderChild {
 		const background: string[] = [];
 		const border: string[] = [];
 		const borderWidth: number[] = [];
+		const stateIcons: string[] = [];
 		habits.forEach((habit, h) => {
 			const startKey = trackingStartKey(habit, today);
 			columns.forEach((column, c) => {
@@ -1243,14 +1246,17 @@ export class HabitMetrics extends MarkdownRenderChild {
 						v: info.value,
 						tip: [habit.name, ...this.heatmapTooltip(point, habit)],
 					});
-					const fill = this.heatmapFill(info.state, colors[h], red, neutral);
+					const icon = habit.type === "mapping" && !["future", "prestart", "notdue", "outside"].includes(info.state) ? mappingIconForDay(habit, key) : "";
+     stateIcons.push(icon);
+     const fill = icon ? "transparent" : this.heatmapFill(info.state, colors[h], red, neutral);
 					background.push(fill);
 					const ring = this.heatmapBorder(info.state, !!from, fill, neutral, pageBg);
 					border.push(ring.color);
-					borderWidth.push(ring.width);
+					borderWidth.push(icon ? 0 : ring.width);
 					return;
 				}
 				const rate = this.periodRate(habit, column.start, column.end, today);
+				stateIcons.push("");
 				points.push({
 					x: key,
 					y: habit.name,
@@ -1284,6 +1290,7 @@ export class HabitMetrics extends MarkdownRenderChild {
 			(point) => point.tip,
 			text,
 			xTickLabels,
+			stateIcons,
 		);
 		// Give each habit row a comfortable height rather than squeezing
 		// them all into the default chart height.

@@ -83,3 +83,8 @@
 .tg-habits-surface .tg-habit-mapping-row input[type=text] { flex: 1; min-width: 100px; }
 .tg-habits-surface .tg-habit-mapping-row input[type=number] { width: 90px; }
 .tg-habit-mapping-select { max-width: 100%; min-width: 0; }
+
+.tg-habits-surface .tg-native-habit-cell.is-state.has-state { background: transparent; color: var(--text-normal); font-size: 17px; display: grid; place-items: center; }
+.tg-habits-surface .tg-native-habit-cell.is-state svg { width: 16px; height: 16px; }
+.tg-habits-surface .tg-habit-state-icon { min-width: 32px; padding: 4px; display: grid; place-items: center; font-size: 18px; }
+.tg-habits-surface .tg-habit-state-icon svg { width: 18px; height: 18px; }

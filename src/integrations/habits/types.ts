@@ -151,6 +151,8 @@ export interface HabitDefinition {
 	type: HabitType;
 	/** One signed numeric state per day; original Task Genius mapping format. */
 	mapping?: Record<string, string>;
+	/** Per-state Lucide icon id or emoji, keyed by the numeric state value. */
+	mappingIcons?: Record<string, string>;
 	bravoPoints?: number;
 	/**
 	 * Whether the goal is a target to reach (`min`) or a limit to stay
@@ -328,6 +330,8 @@ export interface NewHabitOptions {
 	type: HabitType;
 	/** One signed numeric state per day; original Task Genius mapping format. */
 	mapping?: Record<string, string>;
+	/** Per-state Lucide icon id or emoji, keyed by the numeric state value. */
+	mappingIcons?: Record<string, string>;
 	bravoPoints?: number;
 	goalDirection: GoalDirection;
 	frequency: HabitFrequency;

@@ -249,6 +249,7 @@ export class HabitStore {
 			name: file.basename,
 			type: fm[k.type] as HabitType,
 			mapping: readHabitMapping(fm.mapping),
+   mappingIcons: readHabitMapping(fm.mappingIcons),
 			bravoPoints: Object.prototype.hasOwnProperty.call(fm, "bravoPoints") ? this.readNumber(fm.bravoPoints, 0) : undefined,
 			goalDirection: fm[k.type] !== "mapping" && fm[k.goalDirection] === "max" ? "max" : "min",
 			frequency: fm[k.type] !== "mapping" && isHabitFrequency(fm[k.frequency])
@@ -1216,7 +1217,8 @@ export class HabitStore {
   if (options.type !== "mapping") return options;
   const mapping = readHabitMapping(options.mapping), rate = options.bravoPoints ?? 1;
   if (!Object.keys(mapping).length || !Number.isFinite(rate)) throw new Error(t("Enter valid states and a point multiplier."));
-  return { ...options, mapping, bravoPoints: rate, frequency: "daily", goalDirection: "min", target: 1, unit: "", dailyTarget: 0 };
+  const mappingIcons = Object.fromEntries(Object.entries(readHabitMapping(options.mappingIcons)).filter(([value]) => Object.prototype.hasOwnProperty.call(mapping, value)));
+  return { ...options, mapping, mappingIcons, bravoPoints: rate, frequency: "daily", goalDirection: "min", target: 1, unit: "", dailyTarget: 0 };
  }
 
 	async createHabit(options: NewHabitOptions): Promise<TFile | null> {
@@ -1256,7 +1258,7 @@ export class HabitStore {
 			const fm = frontmatter as Record<string, unknown>;
 			fm.habit = true;
 			fm[k.type] = options.type;
-   if (options.type === "mapping") { fm.mapping = options.mapping; fm.bravoPoints = options.bravoPoints; }
+   if (options.type === "mapping") { fm.mapping = options.mapping; fm.mappingIcons = options.mappingIcons; fm.bravoPoints = options.bravoPoints; }
 			// Only limit habits store the field; its absence means "min", so
 			// notes created before the field existed keep their meaning.
 			if (options.goalDirection === "max") {
@@ -1362,7 +1364,7 @@ export class HabitStore {
 			const fm = frontmatter as Record<string, unknown>;
 			fm.habit = true;
 			fm[k.type] = options.type;
-   if (options.type === "mapping") { fm.mapping = options.mapping; fm.bravoPoints = options.bravoPoints; }
+   if (options.type === "mapping") { fm.mapping = options.mapping; fm.mappingIcons = options.mappingIcons; fm.bravoPoints = options.bravoPoints; }
 			if (options.goalDirection === "max") {
 				fm[k.goalDirection] = "max";
 			} else {

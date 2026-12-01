@@ -19,6 +19,8 @@ await build({
     export {NativeHabitCards} from './src/integrations/habits/ui/native-cards';
     export {calculateDailyHabitPoints} from './src/managers/daily-points';
     export {nativeCardHeat} from './src/integrations/habits/ui/native-card-state';
+    export {mappingIconForDay,mappingIconForValue} from './src/integrations/habits/mapping-habit';
+    export {heatmapStateIcons} from './src/integrations/habits/ui/heatmap-state-icons';
     export {DEFAULT_SETTINGS, DEFAULT_FRONTMATTER_KEYS} from './src/integrations/habits/settings';
     export {planLegacyHabits, importLegacyHabits} from './src/integrations/habits/legacy-import';
     export {isDue, isActive, isComplete, isDailyComplete, habitStats, missedInstances, isRescheduleTargetOpen} from './src/integrations/habits/stats';
@@ -36,7 +38,7 @@ await build({
     builder.onResolve({filter: /^obsidian$/}, () => ({path: path.resolve('tests/habits/obsidian-fixture.mjs')}));
   }}],
 });
-const {TaskGeniusHabits, ConfirmModal, Menu, HabitStore, NativeHabitCards, calculateDailyHabitPoints, MissedHabitsModal, nativeCardHeat, Events, DEFAULT_SETTINGS, DEFAULT_FRONTMATTER_KEYS,
+const {TaskGeniusHabits, ConfirmModal, Menu, HabitStore, NativeHabitCards, calculateDailyHabitPoints, MissedHabitsModal, nativeCardHeat, mappingIconForDay, mappingIconForValue, heatmapStateIcons, Events, DEFAULT_SETTINGS, DEFAULT_FRONTMATTER_KEYS,
   planLegacyHabits, importLegacyHabits, isDue, isActive, isComplete, isDailyComplete, habitStats, missedInstances, isRescheduleTargetOpen, t, vaultFixture,
   ReminderSync, NoteHabitSync, computeNoteValue, applyCommentLog, parseCommentLog, generateSummary, ExportModal, resolveTaskPoints, taskCompletionTransactionId} = await import(pathToFileURL(path.join(directory, 'integration.mjs')));
 const settings = extra => ({...structuredClone(DEFAULT_SETTINGS), ...extra});
@@ -605,5 +607,43 @@ test('missed state backfill offers the state selector and accepts negative and z
    select.value=value;select.dispatchEvent(new dom.window.Event('change'));await new Promise(resolve=>setImmediate(resolve));assert.equal(confirm.disabled,false);confirm.click();await new Promise(resolve=>setImmediate(resolve));
    assert.equal(store.getHabits()[0].records[key],Number(value));assert.equal(isComplete(store.getHabits()[0],key),true);modal.contentEl.remove();
   }
+ } finally {dom.window.close();delete globalThis.document;}
+});
+
+
+test('state icons have defaults for old notes and match custom icons at negative, zero and positive values',()=>{
+ const h=habit({type:'mapping',frequency:'daily',mapping:{'-2':'Low','0':'Neutral','3':'Good'},records:{'2026-11-01':-2,'2026-11-02':0,'2026-11-03':3}});
+ assert.equal(mappingIconForDay(h,'2026-11-01'),'😟');assert.equal(mappingIconForDay(h,'2026-11-02'),'😐');assert.equal(mappingIconForDay(h,'2026-11-03'),'😊');assert.equal(mappingIconForDay(h,'2026-11-04'),'');
+ assert.equal(mappingIconForValue({mapping:{'1':'💪 Exercise'}},1),'💪');
+ h.mappingIcons={'-2':'frown','0':'🔥','3':'star'};
+ assert.equal(mappingIconForDay(h,'2026-11-01'),'frown');assert.equal(mappingIconForDay(h,'2026-11-02'),'🔥');assert.equal(mappingIconForDay(h,'2026-11-03'),'star');
+});
+
+test('native heatmap cells paint each selected state icon and refresh configuration without changing history or points',async()=>{
+ const dom=new JSDOM('<body></body>');installObsidianDom(dom.window);globalThis.document=dom.window.document;globalThis.window=dom.window;
+ const f=vaultFixture(),config=settings();await f.app.vault.createFolder('Habits');const file=await f.app.vault.create('Habits/States.md','---\n'+JSON.stringify({type:'mapping',frequency:'daily',mapping:{'-2':'Low','0':'Neutral','3':'Good'},mappingIcons:{'-2':'frown','0':'🔥','3':'star'},bravoPoints:10,startDate:'2026-11-01',records:{'2026-11-01':-2,'2026-11-02':0,'2026-11-03':3},custom:'keep'})+'\n---\nOriginal body');
+ const store=new HabitStore(f.app,()=>config,async()=>{}),root=document.body.createDiv(),cards=new NativeHabitCards(f.app,store,config,new Events(),root);cards.selectedDate=date('2026-11-04');cards.onload();
+ try {
+  const cells=root.querySelectorAll('.tg-native-habit-cell.has-state');assert.equal(cells.length,3);
+  assert.equal(cells[0].dataset.stateIcon,'frown');assert.equal(cells[0].querySelector('svg').dataset.icon,'frown');assert.equal(cells[1].textContent,'🔥');assert.equal(cells[2].querySelector('svg').dataset.icon,'star');
+  assert.equal(root.querySelector('.tg-native-habit-cell:last-child').children.length,0);
+  const fm=f.metadata.get(file.path).frontmatter,previous=JSON.stringify(fm.records),points=calculateDailyHabitPoints([{name:'States',path:file.path,frontmatter:fm}],{})[0].points;
+  await store.updateHabit(store.getHabits()[0],{...store.getHabits()[0],mappingIcons:{'-2':'😢','0':'heart','3':'star','999':'circle'}});
+  assert.deepEqual(fm.mappingIcons,{'-2':'😢','0':'heart','3':'star'});assert.equal(JSON.stringify(fm.records),previous);assert.equal(fm.custom,'keep');assert.equal(calculateDailyHabitPoints([{name:'States',path:file.path,frontmatter:fm}],{})[0].points,points);
+  f.app.metadataCache.trigger('changed',file);
+  const updated=root.querySelectorAll('.tg-native-habit-cell.has-state');assert.equal(updated[0].textContent,'😢');assert.equal(updated[1].querySelector('svg').dataset.icon,'heart');
+ } finally {cards.unload();dom.window.close();delete globalThis.document;delete globalThis.window;}
+});
+
+test('canvas state icons render at matrix cell positions, cache vector images and stop drawing after destruction',()=>{
+ const dom=new JSDOM('<body></body>');globalThis.document=dom.window.document;
+ const images=[];class ImageFixture {complete=true;naturalWidth=24;set src(value){this.source=value;images.push(this);this.onload?.();}}
+ Object.defineProperty(dom.window,'Image',{value:ImageFixture});
+ const calls=[],ctx={save(){},restore(){},fillText(...args){calls.push(['text',...args]);},drawImage(...args){calls.push(['image',...args]);}};
+ const chart={ctx,canvas:document.createElement('canvas'),getDatasetMeta:()=>({data:[0,1,2,3].map(i=>({x:20+i*30,y:25,width:20,height:20,getCenterPoint(){return {x:this.x+this.width/2,y:this.y+this.height/2};}}))}),draws:0,draw(){this.draws++;}};
+ const plugin=heatmapStateIcons(['😟','😐','star',''],'#ffffff');
+ try {
+  plugin.afterDatasetsDraw(chart);assert.deepEqual(calls.filter(c=>c[0]==='text'),[['text','😟',30,35],['text','😐',60,35]]);assert.equal(images.length,1);assert.match(decodeURIComponent(images[0].source),/stroke="#ffffff"/);assert.deepEqual(calls.find(c=>c[0]==='image').slice(2),[81,26,18,18]);
+  plugin.afterDatasetsDraw(chart);assert.equal(images.length,1);const lateLoad=images[0].onload,count=calls.length,draws=chart.draws;plugin.afterDestroy();lateLoad();plugin.afterDatasetsDraw(chart);assert.equal(chart.draws,draws);assert.equal(calls.length,count);assert.equal(images[0].onload,null);
  } finally {dom.window.close();delete globalThis.document;}
 });

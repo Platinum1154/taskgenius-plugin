@@ -716,4 +716,6 @@ export const zh: Record<string, string> = {
 	"Not recorded": "未打卡",
 	"One state per day. State value × multiplier = points.": "每天选择一种状态，积分 = 状态数值 × 倍率。",
 	"Daily state": "每日状态",
+	"Choose state icon": "选择状态图标",
+	"Use default icon": "使用默认图标",
 };

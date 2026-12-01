@@ -20,7 +20,7 @@ const owned=[
  "dataflow/Orchestrator.ts",
  'components/features/planner/TaskPlanner.ts', 'components/features/gantt/gantt.ts', 'utils/date/date-helper.ts', 'utils/date/optional-date-time.ts', 'components/features/task/edit/TaskDetailsModal.ts', 'components/features/task/edit/MetadataEditor.ts',
 
- 'integrations/habits/ui/modal-close.ts', 'integrations/habits/mapping-habit.ts', 'integrations/habits/ui/mapping-control.ts',
+ 'integrations/habits/ui/modal-close.ts', 'integrations/habits/mapping-habit.ts', 'integrations/habits/ui/mapping-control.ts', 'integrations/habits/ui/icon-suggest-modal.ts', 'integrations/habits/ui/emoji-suggest-modal.ts',
   'components/features/task/view/content.ts',
   'components/features/fluent/components/FluentTopNavigation.ts', 'components/features/fluent/components/ProjectList.ts', 'components/features/fluent/components/FluentSidebar.ts',
   'components/features/fluent/managers/FluentLayoutManager.ts',
@@ -31,7 +31,7 @@ const owned=[
   'components/features/calendar/views/tg-agenda-view.ts',
   'components/ui/behavior/ViewComponentManager.ts',
   'pages/FluentTaskView.ts', 'integrations/habits/ui/habit-modal.ts',
-  'mcp/auth/AuthMiddleware.ts', 'services/view-settings-signature.ts', 'integrations/habits/ui/modal-close.ts', 'integrations/habits/mapping-habit.ts', 'integrations/habits/ui/mapping-control.ts', 'dataflow/events/Events.ts', 'utils/ui/view-mode-utils.ts',
+  'mcp/auth/AuthMiddleware.ts', 'services/view-settings-signature.ts', 'integrations/habits/ui/modal-close.ts', 'integrations/habits/mapping-habit.ts', 'integrations/habits/ui/mapping-control.ts', 'integrations/habits/ui/icon-suggest-modal.ts', 'integrations/habits/ui/emoji-suggest-modal.ts', 'dataflow/events/Events.ts', 'utils/ui/view-mode-utils.ts',
   'utils/ui/tree-view-utils.ts',
 	'components/features/gantt/drag-pan.ts', 'components/features/gantt/task-renderer.ts', 'utils/task/priority-utils.ts', 'services/markdown-status-sync.ts', 'utils/task/filter-compatibility.ts', 'utils/task/saved-task-filters.ts', 'utils/task/project-calendar.ts', 'components/features/quadrant/quadrant-column.ts', 'components/features/table/TableRenderer.ts', 'components/features/fluent/components/SavedTaskFilterModal.ts',
 	'components/features/rewards/PointsDashboard.ts', 'managers/points-service.ts', 'managers/daily-points.ts', 'managers/daily-task-points.ts', 'managers/points-utils.ts', 'managers/reward-catalog.ts', 'utils/adapters/TaskCalendarAdapter.ts', 'utils/date/date-utils.ts',
@@ -107,7 +107,7 @@ export function createEmbeddableMarkdownEditor(app,root,options){const input=roo
    });
  }}],
 });
-const {ForecastComponent,getTaskStatusGroup,getNextTaskStatusMark,getPausedTaskMarks,Component,Platform,FluentLayoutManager,TaskGeniusIconManager,calendarWeekNumber,projectFolderContainer,getStatusIcon,ProjectFileManager,ProjectEditModal,ProjectCreateModal,openPeriodNote,attachDateTimePicker,QuickCaptureModal,getStatusText,DataflowOrchestrator,TaskPlanner,GanttComponent,TaskDetailsModal,TaskMetadataEditor,KanbanComponent,QuadrantComponent,QUADRANT_DEFINITIONS,TableView,TableRenderer,FluentSidebar,Menu,QuadrantColumnComponent,registerGanttPan,MarkdownStatusSync,TaskRendererComponent,SavedTaskFilterModal,ContentComponent,TopNavigation,FluentDataManager,FluentComponentManager,FluentActionHandlers,CalendarComponent,ViewComponentManager,FluentTaskView,HabitModal,PointsDashboard,snapshotViewSettings,AuthMiddleware,ProjectList,vaultFixture,moment}=await import(pathToFileURL(path.join(directory,'ui.mjs')));
+const {ForecastComponent,getTaskStatusGroup,getNextTaskStatusMark,getPausedTaskMarks,Component,Platform,FuzzySuggestModal,FluentLayoutManager,TaskGeniusIconManager,calendarWeekNumber,projectFolderContainer,getStatusIcon,ProjectFileManager,ProjectEditModal,ProjectCreateModal,openPeriodNote,attachDateTimePicker,QuickCaptureModal,getStatusText,DataflowOrchestrator,TaskPlanner,GanttComponent,TaskDetailsModal,TaskMetadataEditor,KanbanComponent,QuadrantComponent,QUADRANT_DEFINITIONS,TableView,TableRenderer,FluentSidebar,Menu,QuadrantColumnComponent,registerGanttPan,MarkdownStatusSync,TaskRendererComponent,SavedTaskFilterModal,ContentComponent,TopNavigation,FluentDataManager,FluentComponentManager,FluentActionHandlers,CalendarComponent,ViewComponentManager,FluentTaskView,HabitModal,PointsDashboard,snapshotViewSettings,AuthMiddleware,ProjectList,vaultFixture,moment}=await import(pathToFileURL(path.join(directory,'ui.mjs')));
 function environment(){
  const dom=new JSDOM('<body></body>',{url:'https://obsidian.invalid',pretendToBeVisual:true});installObsidianDom(dom.window);
  globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.HTMLElement=dom.window.HTMLElement;globalThis.Window=dom.window.Window;globalThis.Event=dom.window.Event;globalThis.Document=dom.window.Document;
@@ -986,4 +986,16 @@ test('state configuration rejects duplicate values and empty multipliers before 
  const save=[...modal.contentEl.querySelectorAll('button')].find(b=>b.textContent==='Create habit');save.click();await new Promise(resolve=>setImmediate(resolve));assert.equal(writes,0);assert.match(globalThis.lastNotice,/unique numeric value/);
  values[0].value='-2';values[0].dispatchEvent(new window.Event('input'));const rate=[...modal.contentEl.querySelectorAll('.setting-item')].find(row=>row.querySelector('.setting-item-name')?.textContent==='Point multiplier').querySelector('input');rate.value='';rate.dispatchEvent(new window.Event('input'));save.click();await new Promise(resolve=>setImmediate(resolve));assert.equal(writes,0);
  modal.close();e.close();
+});
+
+
+test('state icons can be selected from the real Lucide and emoji pickers and persist with their numeric state',async()=>{
+ const e=environment(),created=[];const store={getHabits:()=>[],getGroupStyle:()=>undefined,createHabit:async options=>{created.push(options);return {path:'Habits/State.md'};}};
+ const modal=new HabitModal(e.app,store,()=>{});modal.open();const type=[...modal.contentEl.querySelectorAll('select')].find(el=>[...el.options].some(o=>o.value==='mapping'));type.value='mapping';type.dispatchEvent(new window.Event('change'));
+ const rows=modal.contentEl.querySelectorAll('.tg-habit-mapping-row');rows[0].querySelector('[aria-label="Choose state icon"]').click();Menu.last.items.find(item=>item.title==='Choose icon').callback();
+ const icons=FuzzySuggestModal.last;assert.ok(icons.getItems().includes('star'));icons.onChooseItem('star');icons.close();assert.equal(rows[0].querySelector('.tg-habit-state-icon svg').dataset.icon,'star');
+ rows[1].querySelector('[aria-label="Choose state icon"]').click();Menu.last.items.find(item=>item.title==='Emoji').callback();const emojis=FuzzySuggestModal.last;const fire=emojis.getItems().find(item=>item.emoji==='🔥');assert.ok(fire);emojis.onChooseItem(fire);emojis.close();assert.equal(rows[1].querySelector('.tg-habit-state-icon').textContent,'🔥');
+ const name=[...modal.contentEl.querySelectorAll('.setting-item')].find(row=>row.querySelector('.setting-item-name')?.textContent==='Name').querySelector('input');name.value='State';name.dispatchEvent(new window.Event('input'));
+ [...modal.contentEl.querySelectorAll('button')].find(b=>b.textContent==='Create habit').click();await new Promise(resolve=>setImmediate(resolve));assert.equal(created.length,1);assert.deepEqual(created[0].mappingIcons,{'-1':'star','0':'🔥'});assert.deepEqual(Object.keys(created[0].mapping).sort(),['-1','0','1']);
+ e.close();
 });
