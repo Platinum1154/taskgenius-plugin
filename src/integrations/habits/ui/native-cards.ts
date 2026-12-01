@@ -1,4 +1,4 @@
-import { mappingValueLabel } from "../mapping-habit";
+import { mappingIconForDay, mappingValueLabel } from "../mapping-habit";
 import { renderMappingControl } from "./mapping-control";
 import { calendarWeekNumber } from "@/utils/date/calendar-week";
 import { renderMissedNotification } from "./missed-notification";
@@ -100,6 +100,11 @@ export class NativeHabitCards extends MarkdownRenderChild {
 				const day = addDays(this.selectedDate, offset), dayKey = toDateKey(day), value = habit.records[dayKey] || 0;
 				const heat = nativeCardHeat(habit, dayKey);
 				const cell = grid.createEl("button", { cls: "tg-native-habit-cell", attr: { title: `${dayKey}: ${habit.type === "mapping" ? mappingValueLabel(habit, dayKey) || t("Not recorded") : value}`, "aria-label": `${habit.name} ${dayKey}: ${value}` } });
+    if (habit.type === "mapping") {
+     const icon = mappingIconForDay(habit, dayKey);
+     cell.addClass("is-state"); cell.toggleClass("has-state", !!icon);
+     if (icon) { cell.dataset.stateIcon = icon; applyHabitIcon(cell, icon); }
+    }
 				cell.toggleClass("is-complete", heat.level >= 2);
 				cell.setAttribute("data-heat", String(heat.level));
 				cell.toggleClass("is-over-limit", heat.overLimit);

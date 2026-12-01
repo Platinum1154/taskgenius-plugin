@@ -57,6 +57,12 @@ export class Modal extends Component {
   close(){this.onClose?.();this.containerEl.remove();}
 }
 
+export class FuzzySuggestModal extends Modal {
+ static last;
+ setPlaceholder(value){this.placeholder=value;return this;}
+ open(){FuzzySuggestModal.last=this;return super.open();}
+}
+
 export class Menu {
  static last;
  constructor(){this.items=[];Menu.last=this;}

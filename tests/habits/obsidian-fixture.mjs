@@ -94,9 +94,14 @@ export const normalizePath = value => value.replace(/\\/g, '/').replace(/\/+/g, 
 export const parseYaml = JSON.parse;
 export const getFrontMatterInfo = text => { const match=text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/); return {exists:!!match,frontmatter:match?.[1]??'',contentStart:match?.[0].length??0}; };
 export const stringifyYaml = value => JSON.stringify(value, null, 2) + '\n';
-export const setIcon = () => {};
+export const getIcon = icon => {
+ if (icon === 'missing') return null;
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('data-icon',icon);
+ const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','M4 12L10 18L20 6');path.setAttribute('fill','none');svg.append(path);return svg;
+};
+export const setIcon = (el,icon) => { el.replaceChildren();const svg=getIcon(icon);if(svg)el.append(svg); };
 export const setTooltip = () => {};
-export const getIconIds = () => [];
+export const getIconIds = () => ['star','heart','smile','meh','frown'];
 export const getAllTags = () => [];
 export const prepareFuzzySearch = () => () => null;
 export const renderResults = () => {};

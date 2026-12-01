@@ -18,3 +18,16 @@ export function mappingValueLabel(habit: HabitDefinition, key: string): string {
  const label = habit.mapping?.[String(value)];
  return label ? `${label} (${value})` : String(value);
 }
+
+
+/** Existing notes get useful icons without rewriting their definitions or records. */
+export function mappingIconForValue(habit: Pick<HabitDefinition, "mapping" | "mappingIcons">, value: number): string {
+ const configured = habit.mappingIcons?.[String(value)];
+ if (configured) return configured;
+ const label = habit.mapping?.[String(value)]?.trim() || "";
+ const emoji = label.match(/^\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*/u)?.[0];
+ return emoji || (value < 0 ? "😟" : value === 0 ? "😐" : "😊");
+}
+export function mappingIconForDay(habit: HabitDefinition, key: string): string {
+ return hasMappingRecord(habit, key) ? mappingIconForValue(habit, habit.records[key]) : "";
+}

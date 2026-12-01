@@ -1,3 +1,4 @@
+import { mappingIconForValue } from "../mapping-habit";
 import { installHabitClose } from "./modal-close";
 import {
 	AbstractInputSuggest,
@@ -5,6 +6,7 @@ import {
 	ButtonComponent,
 	ColorComponent,
 	Modal,
+	Menu,
 	Notice,
 	moment,
 	Setting,
@@ -221,7 +223,7 @@ function applyNumeric(
 export class HabitModal extends Modal {
 	private habitName = "";
 	private type: HabitType = "binary";
- private mappingRows = [{ value: "-1", label: t("Low state") }, { value: "0", label: t("Neutral state") }, { value: "1", label: t("Good state") }];
+ private mappingRows = [{ value: "-1", label: t("Low state"), icon: "" }, { value: "0", label: t("Neutral state"), icon: "" }, { value: "1", label: t("Good state"), icon: "" }];
  private pointMultiplier = "1";
 	private goalDirection: GoalDirection = "min";
 	private frequency: HabitFrequency = "daily";
@@ -287,7 +289,7 @@ export class HabitModal extends Modal {
 		if (editing) {
 			this.habitName = editing.name;
 			this.type = editing.type;
-   if (editing.mapping && Object.keys(editing.mapping).length) this.mappingRows = Object.entries(editing.mapping).sort(([a], [b]) => Number(a) - Number(b)).map(([value, label]) => ({ value, label }));
+   if (editing.mapping && Object.keys(editing.mapping).length) this.mappingRows = Object.entries(editing.mapping).sort(([a], [b]) => Number(a) - Number(b)).map(([value, label]) => ({ value, label, icon: editing.mappingIcons?.[value] || "" }));
    this.pointMultiplier = String(editing.bravoPoints ?? 1);
 			this.goalDirection = editing.goalDirection;
 			this.frequency = editing.frequency;
@@ -651,6 +653,7 @@ export class HabitModal extends Modal {
 							name: this.habitName,
 							type: this.type,
        mapping: this.type === "mapping" ? Object.fromEntries(this.mappingRows.map(row => [String(Number(row.value)), row.label.trim()])) : undefined,
+       mappingIcons: this.type === "mapping" ? Object.fromEntries(this.mappingRows.filter(row => row.icon).map(row => [String(Number(row.value)), row.icon])) : undefined,
        bravoPoints: this.type === "mapping" ? Number(this.pointMultiplier) : undefined,
 							goalDirection: this.goalDirection,
 							frequency: this.frequency,
@@ -914,11 +917,27 @@ export class HabitModal extends Modal {
   new Setting(root).setName(t("States and values")).setDesc(t("One state per day. State value × multiplier = points. Negative values deduct points; zero is a recorded state."));
   for (const [index, row] of this.mappingRows.entries()) {
    const setting = new Setting(root); setting.settingEl.addClass("tg-habit-mapping-row");
-   setting.addText(text => text.setPlaceholder(t("State name")).setValue(row.label).onChange(value => row.label = value));
-   setting.addText(text => { text.inputEl.type = "number"; text.inputEl.step = "any"; text.inputEl.setAttribute("aria-label", t("State value")); text.setValue(row.value).onChange(value => row.value = value); });
+   let redrawIcon: (() => void) | undefined;
+   setting.addButton(button => {
+    const element = button.buttonEl;
+    element.addClass("tg-habit-state-icon");
+    element.setAttribute("aria-label", t("Choose state icon"));
+    const update = (icon: string) => { row.icon = icon; applyHabitIcon(element, icon || mappingIconForValue({mapping: {[row.value]: row.label}}, Number(row.value))); };
+    update(row.icon);
+    redrawIcon = () => update(row.icon);
+    button.setTooltip(t("Choose state icon")).onClick(event => {
+     const menu = new Menu();
+     menu.addItem(item => item.setTitle(t("Choose icon")).setIcon("shapes").onClick(() => new IconSuggestModal(this.app, update).open()));
+     menu.addItem(item => item.setTitle(t("Emoji")).setIcon("smile").onClick(() => new EmojiSuggestModal(this.app, update).open()));
+     menu.addItem(item => item.setTitle(t("Use default icon")).setIcon("rotate-ccw").onClick(() => update("")));
+     menu.showAtMouseEvent(event);
+    });
+   });
+   setting.addText(text => text.setPlaceholder(t("State name")).setValue(row.label).onChange(value => { row.label = value; redrawIcon?.(); }));
+   setting.addText(text => { text.inputEl.type = "number"; text.inputEl.step = "any"; text.inputEl.setAttribute("aria-label", t("State value")); text.setValue(row.value).onChange(value => { row.value = value; redrawIcon?.(); }); });
    setting.addExtraButton(button => button.setIcon("x").setTooltip(t("Remove state")).onClick(() => { this.mappingRows.splice(index, 1); this.build(); }));
   }
-  new Setting(root).addButton(button => button.setButtonText(t("Add state")).onClick(() => { this.mappingRows.push({ value: String(Math.max(0, ...this.mappingRows.map(row => Number(row.value) || 0)) + 1), label: "" }); this.build(); }));
+  new Setting(root).addButton(button => button.setButtonText(t("Add state")).onClick(() => { this.mappingRows.push({ value: String(Math.max(0, ...this.mappingRows.map(row => Number(row.value) || 0)) + 1), label: "", icon: "" }); this.build(); }));
   new Setting(root).setName(t("Point multiplier")).setDesc(t("Daily points = selected state value × multiplier.")).addText(text => { text.inputEl.type = "number"; text.inputEl.step = "any"; text.setValue(this.pointMultiplier).onChange(value => this.pointMultiplier = value); });
  }
 
