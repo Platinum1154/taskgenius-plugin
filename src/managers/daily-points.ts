@@ -53,8 +53,14 @@ export function calculateDailyHabitPoints(
 		const hasOverride = Object.prototype.hasOwnProperty.call(fm, "bravoPoints");
 		if (!hasOverride && !rule && defaults.enabled === false) return [];
 		const rate = pointNumber(hasOverride ? fm.bravoPoints : rule ? rule.baseRate ?? rule.pointsPerUnit : defaults.baseRate ?? defaults.pointsPerUnit, hasOverride || rule ? 0 : 0.1);
-		const records = Object.entries(fm[keys.records || "records"] || {}).map(([day, value]) => ({ day: pointDate(day), value: pointNumber(value) })).filter(entry => /^\d{4}-\d{2}-\d{2}$/.test(entry.day) && entry.value !== 0);
-		const type = fm[keys.type || "type"];
+  const type = fm[keys.type || "type"];
+  const records = Object.entries(fm[keys.records || "records"] || {}).filter(([, value]) => value !== null && value !== "" && Number.isFinite(Number(value))).map(([day, value]) => ({ day: pointDate(day), value: pointNumber(value) })).filter(entry => /^\d{4}-\d{2}-\d{2}$/.test(entry.day) && (type === "mapping" || entry.value !== 0));
+  if (type === "mapping") {
+   const dailyPoints = Object.fromEntries(records.map(entry => [entry.day, roundPoints(entry.value * rate)]));
+   return [{ name: habit.name, path: habit.path, rate, entries: records.length, units: roundPoints(records.reduce((sum, entry) => sum + entry.value, 0)),
+    points: roundPoints(Object.values(dailyPoints).reduce((sum, value) => sum + value, 0)), dailyPoints, dailyEntries: Object.fromEntries(records.map(entry => [entry.day, 1])), todayPoints: dailyPoints[today] ?? 0,
+    source: hasOverride ? "habit" as const : rule ? "rule" as const : "default" as const }];
+  }
 		const count = type === "binary" || type !== "repetition" && !records.some(entry => Math.abs(entry.value) !== 1);
 		const allowance = rate < 0 ? Math.max(0, pointNumber(fm[keys.target || "target"])) : 0;
 		const frequency = String(fm[keys.frequency || "frequency"] || "daily");

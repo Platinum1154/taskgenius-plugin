@@ -1,3 +1,4 @@
+import { renderMappingControl } from "./mapping-control";
 import { calendarWeekNumber } from "@/utils/date/calendar-week";
 import {
 	App,
@@ -892,7 +893,14 @@ export class HabitsDashboard
 			this.renderPausedBody(front, habit);
 		} else {
 			const body = front.createDiv({ cls: "habits-card-body" });
-			if (isFlexible(habit)) {
+   if (habit.type === "mapping") {
+    const key = toDateKey(this.selectedDate);
+    renderMappingControl(body, this, habit, key, async value => {
+     await this.store.setRecord(habit, key, value);
+     if (value === null) delete habit.records[key]; else habit.records[key] = value;
+     this.render();
+    });
+   } else if (isFlexible(habit)) {
 				this.renderFlexibleControl(body, habit, card);
 			} else if (habit.goalDirection === "max" && habit.type === "binary") {
 				this.renderLimitBinaryControl(body, habit, card);

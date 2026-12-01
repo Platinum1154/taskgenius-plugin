@@ -29,11 +29,14 @@ import { applyCommentLog, parseCommentLog } from "./comment-log";
 import { t } from "./i18n";
 import { DEFAULT_NOTE_FILENAME_FORMAT } from "./note-habit";
 
+import { readHabitMapping } from "./mapping-habit";
+
 const HABIT_TYPES: readonly HabitType[] = [
 	"binary",
 	"repetition",
 	"timed",
 	"note",
+	"mapping",
 ];
 const HABIT_FREQUENCIES: readonly HabitFrequency[] = [
 	"daily",
@@ -245,8 +248,10 @@ export class HabitStore {
 			path: file.path,
 			name: file.basename,
 			type: fm[k.type] as HabitType,
-			goalDirection: fm[k.goalDirection] === "max" ? "max" : "min",
-			frequency: isHabitFrequency(fm[k.frequency])
+			mapping: readHabitMapping(fm.mapping),
+			bravoPoints: Object.prototype.hasOwnProperty.call(fm, "bravoPoints") ? this.readNumber(fm.bravoPoints, 0) : undefined,
+			goalDirection: fm[k.type] !== "mapping" && fm[k.goalDirection] === "max" ? "max" : "min",
+			frequency: fm[k.type] !== "mapping" && isHabitFrequency(fm[k.frequency])
 				? (fm[k.frequency] as HabitFrequency)
 				: "daily",
 			weekdays: this.readWeekdays(fm[`${k.weekday}s`], fm[k.weekday]),
@@ -733,8 +738,8 @@ export class HabitStore {
 	async setRecord(
 		habit: HabitDefinition,
 		dateKey: string,
-		value: number,
-		expectedValue?: number,
+		value: number | null,
+		expectedValue?: number | null,
 	): Promise<void> {
 		const file = this.fileForHabit(habit);
 		if (!file) {
@@ -752,14 +757,17 @@ export class HabitStore {
 			habit.type === "binary" &&
 			k.records !== DEFAULT_FRONTMATTER_KEYS.records;
 		// Repeated +0.1 presses would otherwise store 0.30000000000000004.
-		value = roundValue(value);
+		if (value !== null && !Number.isFinite(value)) throw new Error(t("Enter a valid state value."));
+		value = value === null ? null : habit.type === "mapping" ? value : roundValue(value);
 		await this.app.fileManager.processFrontMatter(file, (frontmatter) => {
 			const fm = frontmatter as Record<string, unknown>;
 			const records = this.readRecords(fm[k.records]);
-			if (expectedValue !== undefined && (fm[k.stopped] === true || (records[dateKey] || 0) !== expectedValue)) {
+			if (expectedValue !== undefined && (fm[k.stopped] === true || (expectedValue === null ? Object.prototype.hasOwnProperty.call(records, dateKey) : (records[dateKey] || 0) !== expectedValue))) {
 				throw new Error(t("This habit changed. Reopen the habit and try again."));
 			}
-			if (value > 0) {
+			const mapping = habit.type === "mapping";
+   if (mapping && (fm[k.type] !== "mapping" || value !== null && !Object.prototype.hasOwnProperty.call(readHabitMapping(fm.mapping), String(value)))) throw new Error(t("This habit changed. Reopen the habit and try again."));
+   if (value !== null && (mapping || value > 0)) {
 				records[dateKey] = value;
 			} else {
 				delete records[dateKey];
@@ -1204,7 +1212,15 @@ export class HabitStore {
 	}
 
 	/** Create a new habit note and return the created file. */
+ private mappingOptions(options: NewHabitOptions): NewHabitOptions {
+  if (options.type !== "mapping") return options;
+  const mapping = readHabitMapping(options.mapping), rate = options.bravoPoints ?? 1;
+  if (!Object.keys(mapping).length || !Number.isFinite(rate)) throw new Error(t("Enter valid states and a point multiplier."));
+  return { ...options, mapping, bravoPoints: rate, frequency: "daily", goalDirection: "min", target: 1, unit: "", dailyTarget: 0 };
+ }
+
 	async createHabit(options: NewHabitOptions): Promise<TFile | null> {
+  options = this.mappingOptions(options);
 		const cleanName = sanitizeFileName(options.name);
 		if (!cleanName) {
 			new Notice(t("Please enter a valid habit name."));
@@ -1240,6 +1256,7 @@ export class HabitStore {
 			const fm = frontmatter as Record<string, unknown>;
 			fm.habit = true;
 			fm[k.type] = options.type;
+   if (options.type === "mapping") { fm.mapping = options.mapping; fm.bravoPoints = options.bravoPoints; }
 			// Only limit habits store the field; its absence means "min", so
 			// notes created before the field existed keep their meaning.
 			if (options.goalDirection === "max") {
@@ -1306,6 +1323,7 @@ export class HabitStore {
 		habit: HabitDefinition,
 		options: NewHabitOptions,
 	): Promise<TFile | null> {
+		options = this.mappingOptions(options);
 		let file = this.fileForHabit(habit);
 		if (!file) {
 			new Notice(
@@ -1344,6 +1362,7 @@ export class HabitStore {
 			const fm = frontmatter as Record<string, unknown>;
 			fm.habit = true;
 			fm[k.type] = options.type;
+   if (options.type === "mapping") { fm.mapping = options.mapping; fm.bravoPoints = options.bravoPoints; }
 			if (options.goalDirection === "max") {
 				fm[k.goalDirection] = "max";
 			} else {

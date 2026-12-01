@@ -1,3 +1,4 @@
+import { renderMappingControl } from "./mapping-control";
 import { calendarWeekNumber } from "@/utils/date/calendar-week";
 import {
 	App,
@@ -338,6 +339,14 @@ export class HabitsTable extends MarkdownRenderChild {
 			return;
 		}
 
+  if (habit.type === "mapping") {
+   renderMappingControl(cell, this, habit, dateKey, async value => {
+    await this.store.setRecord(habit, dateKey, value);
+    if (value === null) delete habit.records[dateKey]; else habit.records[dateKey] = value;
+    this.renderTodayCell(cell, habit, today);
+   });
+   return;
+  }
 		if (habit.type === "note") {
 			this.renderNoteCell(cell, habit, dateKey);
 			return;

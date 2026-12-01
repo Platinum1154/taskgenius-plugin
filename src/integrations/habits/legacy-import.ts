@@ -6,7 +6,8 @@ import { sanitizeFileName } from "./utils";
 export interface LegacyHabitPlan {
 	identity: string;
 	name: string;
-	type: "binary" | "repetition";
+	type: "binary" | "repetition" | "mapping";
+ mapping?: Record<string, string>;
 	target: number;
 	unit: string;
 	records: Record<string, number>;
@@ -31,7 +32,8 @@ export function planLegacyHabits(habits: HabitProps[]): LegacyHabitPlan[] {
 			return {
 				identity: JSON.stringify([habit.id, event]),
 				name: event ? `${habit.name} — ${event}` : habit.name,
-				type: habit.type === "count" || habit.type === "mapping" ? "repetition" as const : "binary" as const,
+				type: habit.type === "mapping" ? "mapping" as const : habit.type === "count" ? "repetition" as const : "binary" as const,
+    mapping: habit.type === "mapping" ? { ...habit.mapping } : undefined,
 				target: habit.type === "count" ? Math.max(0, habit.min ?? 1) : 1,
 				unit: habit.type === "count" ? habit.countUnit ?? "" : "",
 				records,
@@ -83,7 +85,7 @@ export async function importLegacyHabits(app: App, settings: HabitsPluginSetting
 			continue;
 		}
 		const fm = {
-			habit: true, [k.type]: plan.type, [k.frequency]: "daily", [k.target]: plan.target,
+			habit: true, ...(plan.type === "mapping" ? { mapping: plan.mapping, bravoPoints: 1 } : {}), [k.type]: plan.type, [k.frequency]: "daily", [k.target]: plan.target,
 			[k.unit]: plan.unit, [k.icon]: plan.source.icon, [k.records]: plan.records,
 			[k.startDate]: Object.keys(plan.records).sort()[0] ?? "",
 			taskGeniusLegacy: {identity: plan.identity, importedAt: new Date().toISOString(), source: plan.source},
