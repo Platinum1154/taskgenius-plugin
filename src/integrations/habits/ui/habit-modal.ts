@@ -5,6 +5,7 @@ import {
 	ButtonComponent,
 	ColorComponent,
 	Modal,
+	Notice,
 	moment,
 	Setting,
 	setIcon,
@@ -117,6 +118,7 @@ interface HabitExample {
  * opens so the placeholders vary and illustrate different use cases.
  */
 const EXAMPLES: Record<HabitType, HabitExample[]> = {
+ mapping: [{ name: t("Daily state") }],
 	binary: [
 		{ name: "Make the bed" },
 		{ name: "Take vitamins" },
@@ -169,6 +171,7 @@ const EXAMPLES: Record<HabitType, HabitExample[]> = {
 
 /** Example habits shown when the goal is a limit rather than a target. */
 const LIMIT_EXAMPLES: Record<HabitType, HabitExample[]> = {
+ mapping: EXAMPLES.mapping,
 	binary: [
 		{ name: "No smoking" },
 		{ name: "No alcohol" },
@@ -218,6 +221,8 @@ function applyNumeric(
 export class HabitModal extends Modal {
 	private habitName = "";
 	private type: HabitType = "binary";
+ private mappingRows = [{ value: "-1", label: t("Low state") }, { value: "0", label: t("Neutral state") }, { value: "1", label: t("Good state") }];
+ private pointMultiplier = "1";
 	private goalDirection: GoalDirection = "min";
 	private frequency: HabitFrequency = "daily";
 	private weekdays: number[] = [new Date().getDay()];
@@ -282,6 +287,8 @@ export class HabitModal extends Modal {
 		if (editing) {
 			this.habitName = editing.name;
 			this.type = editing.type;
+   if (editing.mapping && Object.keys(editing.mapping).length) this.mappingRows = Object.entries(editing.mapping).sort(([a], [b]) => Number(a) - Number(b)).map(([value, label]) => ({ value, label }));
+   this.pointMultiplier = String(editing.bravoPoints ?? 1);
 			this.goalDirection = editing.goalDirection;
 			this.frequency = editing.frequency;
 			if (editing.frequency === "weekly") {
@@ -359,7 +366,7 @@ export class HabitModal extends Modal {
 
 		// At least (reach a target) or at most (stay within a limit). Note
 		// habits have no limit variant.
-		if (this.type !== "note") {
+		if (this.type !== "note" && this.type !== "mapping") {
 			new Setting(contentEl)
 				.setName(t("Goal"))
 				.setDesc(
@@ -402,12 +409,14 @@ export class HabitModal extends Modal {
 				dropdown
 					.addOption("binary", t("Binary"))
 					.addOption("repetition", t("Repetition"))
-					.addOption("timed", t("Timed"));
+					.addOption("timed", t("Timed"))
+     .addOption("mapping", t("State check-in"));
 				if (allowNote) {
 					dropdown.addOption("note", t("Note"));
 				}
 				dropdown.setValue(this.type).onChange((value) => {
 					this.type = value as HabitType;
+     if (this.type === "mapping") { this.frequency = "daily"; this.goalDirection = "min"; }
 					if (this.type === "note") {
 						// Note habits have no limit variant, and no
 						// flexible-frequency variant either.
@@ -421,8 +430,9 @@ export class HabitModal extends Modal {
 				});
 			});
 
+		if (this.type === "mapping") this.renderMappingSettings(contentEl);
 		const isFlexible = isFlexibleFrequency(this.frequency);
-		if ((this.type !== "binary" && this.type !== "note") || (isFlexible && !isMax)) {
+		if (this.type !== "mapping" && ((this.type !== "binary" && this.type !== "note") || (isFlexible && !isMax))) {
 			const targetName = isMax
 				? isFlexible
 					? this.frequency === "flexibleWeekly" ? t("Weekly limit") : t("Monthly limit")
@@ -512,7 +522,7 @@ export class HabitModal extends Modal {
 			}
 		}
 
-		this.renderFrequency(contentEl);
+		if (this.type !== "mapping") this.renderFrequency(contentEl);
 
 		// A planned time of day doesn't fit "sometime this week/month" —
 		// skip it for flexible frequencies.
@@ -624,6 +634,7 @@ export class HabitModal extends Modal {
 					.setButtonText(this.editing ? t("Save changes") : t("Create habit"))
 					.setCta()
 					.onClick(async () => {
+      if (this.type === "mapping" && !this.validMapping()) { new Notice(t("Each state needs a name and a unique numeric value. The multiplier must be a number.")); return; }
 						// A checklist-only habit's target/unit are fixed: a
 						// 0–100 checked percentage under the "all" requirement,
 						// or the required checked count under "count". A chars
@@ -639,6 +650,8 @@ export class HabitModal extends Modal {
 						const options = {
 							name: this.habitName,
 							type: this.type,
+       mapping: this.type === "mapping" ? Object.fromEntries(this.mappingRows.map(row => [String(Number(row.value)), row.label.trim()])) : undefined,
+       bravoPoints: this.type === "mapping" ? Number(this.pointMultiplier) : undefined,
 							goalDirection: this.goalDirection,
 							frequency: this.frequency,
 							weekdays: [...this.weekdays],
@@ -892,6 +905,22 @@ export class HabitModal extends Modal {
 		const list = this.exampleList();
 		return list[this.exampleIndex % list.length];
 	}
+
+ private validMapping(): boolean {
+  const values = this.mappingRows.map(row => Number(row.value));
+  return this.mappingRows.length > 0 && this.mappingRows.every((row, index) => row.label.trim() && row.value.trim() && Number.isFinite(values[index])) && new Set(values).size === values.length && this.pointMultiplier.trim() !== "" && Number.isFinite(Number(this.pointMultiplier));
+ }
+ private renderMappingSettings(root: HTMLElement): void {
+  new Setting(root).setName(t("States and values")).setDesc(t("One state per day. State value × multiplier = points. Negative values deduct points; zero is a recorded state."));
+  for (const [index, row] of this.mappingRows.entries()) {
+   const setting = new Setting(root); setting.settingEl.addClass("tg-habit-mapping-row");
+   setting.addText(text => text.setPlaceholder(t("State name")).setValue(row.label).onChange(value => row.label = value));
+   setting.addText(text => { text.inputEl.type = "number"; text.inputEl.step = "any"; text.inputEl.setAttribute("aria-label", t("State value")); text.setValue(row.value).onChange(value => row.value = value); });
+   setting.addExtraButton(button => button.setIcon("x").setTooltip(t("Remove state")).onClick(() => { this.mappingRows.splice(index, 1); this.build(); }));
+  }
+  new Setting(root).addButton(button => button.setButtonText(t("Add state")).onClick(() => { this.mappingRows.push({ value: String(Math.max(0, ...this.mappingRows.map(row => Number(row.value) || 0)) + 1), label: "" }); this.build(); }));
+  new Setting(root).setName(t("Point multiplier")).setDesc(t("Daily points = selected state value × multiplier.")).addText(text => { text.inputEl.type = "number"; text.inputEl.step = "any"; text.setValue(this.pointMultiplier).onChange(value => this.pointMultiplier = value); });
+ }
 
 	/**
 	 * Frequency picker: daily, weekly (with one or more weekdays), monthly

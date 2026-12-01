@@ -1,3 +1,4 @@
+import { renderMappingControl } from "./mapping-control";
 import { calendarWeekNumber } from "@/utils/date/calendar-week";
 import { renderMissedNotification } from "./missed-notification";
 import { App, Component, MarkdownRenderChild, Menu, Notice, TFile, setIcon, setTooltip, type Events } from "obsidian";
@@ -23,7 +24,7 @@ export class HabitsCompact extends MarkdownRenderChild {
 	private stats = false;
 	private active = false;
 	private pending = new Set<string>();
-	private savedValues = new Map<string, Map<string, number>>();
+	private savedValues = new Map<string, Map<string, number | null>>();
 	private renderEvents: Component | null = null;
 	private lastMenuAt = -Infinity;
 	/** Failed/skipped days just written, bridged until the metadata cache catches up (like savedValues). */
@@ -91,7 +92,7 @@ export class HabitsCompact extends MarkdownRenderChild {
 		// Bridge the delay between a successful disk write and metadata-cache refresh.
 		for (const habit of habits) {
 			for (const [key, value] of this.savedValues.get(habit.path) ?? []) {
-				if (value > 0) habit.records[key] = value;
+				if (value !== null && (habit.type === "mapping" || value > 0)) habit.records[key] = value;
 				else delete habit.records[key];
 			}
 			const days = this.savedDays.get(habit.path);
@@ -191,6 +192,7 @@ export class HabitsCompact extends MarkdownRenderChild {
 		this.renderEvents?.registerDomEvent(name, "click", evt => { evt.preventDefault(); void this.app.workspace.openLinkText(habit.path, this.sourcePath, false); });
 		const controls = row.createDiv({ cls: "habits-compact-controls" });
 		if (isPausedOn(habit, key)) { controls.createSpan({ text: t("Paused") }); return; }
+		if (habit.type === "mapping") { renderMappingControl(controls, this.renderEvents!, habit, key, value => this.commit(habit, key, value)).disabled = this.pending.has(habit.path); return; }
 		if (habit.type === "note") {
 			const path = notePathForDate(habit, key);
 			const exists = this.app.vault.getAbstractFileByPath(path) instanceof TFile;
@@ -266,13 +268,13 @@ export class HabitsCompact extends MarkdownRenderChild {
 		menu.showAtPosition({ x, y });
 	}
 
-	private async commit(habit: HabitDefinition, key: string, value: number): Promise<void> {
+	private async commit(habit: HabitDefinition, key: string, value: number | null): Promise<void> {
 		if (this.pending.has(habit.path)) return;
 		this.pending.add(habit.path);
 		this.render();
 		try {
 			await this.store.setRecord(habit, key, value);
-			const saved = this.savedValues.get(habit.path) ?? new Map<string, number>();
+			const saved = this.savedValues.get(habit.path) ?? new Map<string, number | null>();
 			saved.set(key, value);
 			this.savedValues.set(habit.path, saved);
 		} catch {

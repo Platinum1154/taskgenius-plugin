@@ -39,3 +39,19 @@ test("daily point deltas keep a weekly allowance when filtering a recent date ra
  const [summary] = calculateDailyHabitPoints([habit({ type: "repetition", frequency: "weekly", target: 3, bravoPoints: -10, records: { "2026-11-02": 3, "2026-11-03": 2, "2026-11-09": 1 } })], {});
  expect(summary.points).toBe(-20);expect(summary.dailyPoints).toEqual({ "2026-11-02": 0, "2026-11-03": -20, "2026-11-09": 0 });
 });
+
+
+test("mapping scores multiply signed state values instead of counting positive completions",()=>{
+ const source=habit({type:'mapping',bravoPoints:10,records:{'2026-11-01':-2,'2026-11-02':0,'2026-11-03':3}});
+ const before=JSON.stringify(source);const [summary]=calculateDailyHabitPoints([source],{},'2026-11-01');
+ expect(summary).toMatchObject({rate:10,points:10,todayPoints:-20,entries:3,units:1,dailyPoints:{'2026-11-01':-20,'2026-11-02':0,'2026-11-03':30},dailyEntries:{'2026-11-01':1,'2026-11-02':1,'2026-11-03':1}});
+ expect(JSON.stringify(source)).toBe(before);
+ source.frontmatter.records['2026-11-01']=3;expect(calculateDailyHabitPoints([source],{},'2026-11-01')[0]).toMatchObject({points:60,todayPoints:30,entries:3});
+});
+test("mapping records of only minus one, zero or plus one never use binary-count scoring",()=>{
+ for(const value of [-1,0,1])expect(calculateDailyHabitPoints([habit({type:'mapping',bravoPoints:5,records:{'2026-11-01':value}})],{},'2026-11-01')[0]).toMatchObject({points:value*5,entries:1});
+});
+test("mapping multipliers support zero, negative and fractional numbers without allowance rules",()=>{
+ for(const rate of [0,-3,0.25]) expect(calculateDailyHabitPoints([habit({type:'mapping',bravoPoints:rate,target:999,records:{'2026-11-01':-2}})],{},'2026-11-01')[0].points).toBe(rate === 0 ? 0 : -2*rate);
+ const [summary]=calculateDailyHabitPoints([habit({kind:'mapping',score:{'2026-11-01':-2},bravoPoints:2})],{},'2026-11-01',{type:'kind',records:'score'});expect(summary.todayPoints).toBe(-4);
+});

@@ -1,3 +1,5 @@
+import { mappingValueLabel } from "../mapping-habit";
+import { renderMappingControl } from "./mapping-control";
 import { calendarWeekNumber } from "@/utils/date/calendar-week";
 import { renderMissedNotification } from "./missed-notification";
 import { applyHabitIcon } from "./icon-suggest-modal";
@@ -23,7 +25,7 @@ export class NativeHabitCards extends MarkdownRenderChild {
 	private query = "";
 	private events?: Component;
 	private pending = new Set<string>();
-	private saved = new Map<string, Map<string, number>>();
+	private saved = new Map<string, Map<string, number | null>>();
 	private closedOpen = false;
 	private cancelSnooze = () => {};
 	constructor(private app: App, private store: HabitStore, private settings: HabitsPluginSettings, private bus: Events, root: HTMLElement) { super(root); }
@@ -56,7 +58,7 @@ export class NativeHabitCards extends MarkdownRenderChild {
 		const key = toDateKey(this.selectedDate);
 		const habits = sortHabits(this.store.getHabits().filter(habit => !habit.stopped && (!this.query || `${habit.name} ${habit.group}`.toLocaleLowerCase().includes(this.query))).map(original => {
 			const habit = { ...original, records: { ...original.records } };
-			for (const [day, value] of this.saved.get(habit.path) || []) { if (value > 0) habit.records[day] = value; else delete habit.records[day]; }
+			for (const [day, value] of this.saved.get(habit.path) || []) { if (value !== null && (habit.type === "mapping" || value > 0)) habit.records[day] = value; else delete habit.records[day]; }
 			return habit;
 		}), this.settings.sortMode, this.settings.manualOrder, this.settings.groups, this.settings.groupOrder);
 		this.cancelSnooze(); this.cancelSnooze = scheduleSnoozeRefresh(this.containerEl.win, this.store, habits, () => this.render());
@@ -97,7 +99,7 @@ export class NativeHabitCards extends MarkdownRenderChild {
 			for (let offset = -29; offset <= 0; offset++) {
 				const day = addDays(this.selectedDate, offset), dayKey = toDateKey(day), value = habit.records[dayKey] || 0;
 				const heat = nativeCardHeat(habit, dayKey);
-				const cell = grid.createEl("button", { cls: "tg-native-habit-cell", attr: { title: `${dayKey}: ${value}`, "aria-label": `${habit.name} ${dayKey}: ${value}` } });
+				const cell = grid.createEl("button", { cls: "tg-native-habit-cell", attr: { title: `${dayKey}: ${habit.type === "mapping" ? mappingValueLabel(habit, dayKey) || t("Not recorded") : value}`, "aria-label": `${habit.name} ${dayKey}: ${value}` } });
 				cell.toggleClass("is-complete", heat.level >= 2);
 				cell.setAttribute("data-heat", String(heat.level));
 				cell.toggleClass("is-over-limit", heat.overLimit);
@@ -110,10 +112,13 @@ export class NativeHabitCards extends MarkdownRenderChild {
 			const total = isFlexible(habit) ? flexiblePeriodTotal(habit, this.selectedDate) : value;
 			const goal = max ? limitOf(habit) : habit.type === "binary" && !isFlexible(habit) ? 1 : habit.target;
 			const readout = card.createDiv({ cls: "tg-native-habit-goal" });
-			readout.setText(`${max ? t("At most") : t("At least")}: ${formatValue(total)} / ${formatValue(goal)}${habit.unit ? ` ${habit.unit}` : ""}${isFlexible(habit) ? ` · ${habit.frequency === "flexibleWeekly" ? (t("This week") + " · W" + calendarWeekNumber(this.selectedDate)) : t("This month")}` : ""}`);
+			readout.setText(habit.type === "mapping" ? t("One state per day. State value × multiplier = points.") : `${max ? t("At most") : t("At least")}: ${formatValue(total)} / ${formatValue(goal)}${habit.unit ? ` ${habit.unit}` : ""}${isFlexible(habit) ? ` · ${habit.frequency === "flexibleWeekly" ? (t("This week") + " · W" + calendarWeekNumber(this.selectedDate)) : t("This month")}` : ""}`);
 			if (isFlexible(habit) && habit.dailyTarget) readout.createSpan({ text: ` · ${t("Daily goal")}: ${habit.dailyTarget}` });
 			if (isPausedOn(habit, key)) { controls.createSpan({ text: t("Paused") }); continue; }
-			if (habit.type === "binary" && !isFlexible(habit)) {
+   if (habit.type === "mapping") {
+    const select = renderMappingControl(controls, this.events, habit, key, value => this.commit(original, key, value));
+    select.disabled = this.pending.has(habit.path);
+   } else if (habit.type === "binary" && !isFlexible(habit)) {
 				const toggle = this.button(controls, max ? value > 0 ? "x" : "circle-check" : done ? "check-square" : "square", max ? value > 0 ? t("Mark as clean") : t("Mark as slipped") : t("Check in"), () => void this.commit(original, key, value > 0 ? 0 : 1));
 				toggle.disabled = this.pending.has(habit.path); toggle.toggleClass("is-complete", done); toggle.toggleClass("is-over-limit", max && !done);
 			} else if (habit.type === "note") {
@@ -128,7 +133,7 @@ export class NativeHabitCards extends MarkdownRenderChild {
 		renderClosedHabits(this.containerEl, this.events, this.store, closed, key, this.closedOpen, open => { this.closedOpen = open; this.render(); }, () => this.render());
 	}
 	onunload(): void { this.disposed = true; this.cancelSnooze(); }
-	private async commit(habit: HabitDefinition, key: string, value: number): Promise<void> {
+	private async commit(habit: HabitDefinition, key: string, value: number | null): Promise<void> {
 		if (this.pending.has(habit.path)) return; this.pending.add(habit.path); this.render();
 		try { await this.store.setRecord(habit, key, value); const saved = this.saved.get(habit.path) || new Map(); saved.set(key, value); this.saved.set(habit.path, saved); }
 		catch (error) { new Notice(String(error)); }

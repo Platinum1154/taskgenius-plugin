@@ -1,6 +1,7 @@
 /**
  * The four kinds of habit the plugin can track.
  *
+ * - `mapping`: choose one named, signed numeric state per day.
  * - `binary`: done or not done on a given day.
  * - `repetition`: a count towards a target (e.g. 8 cups of water).
  * - `timed`: minutes spent towards a target (e.g. 30 minutes of exercise).
@@ -8,7 +9,7 @@
  *   count, satisfying a checklist requirement, or both. See the `note*`
  *   fields below.
  */
-export type HabitType = "binary" | "repetition" | "timed" | "note";
+export type HabitType = "binary" | "repetition" | "timed" | "note" | "mapping";
 
 /**
  * How a `note` habit's day is marked complete.
@@ -148,6 +149,9 @@ export interface HabitDefinition {
 	name: string;
 	/** The kind of habit. */
 	type: HabitType;
+	/** One signed numeric state per day; original Task Genius mapping format. */
+	mapping?: Record<string, string>;
+	bravoPoints?: number;
 	/**
 	 * Whether the goal is a target to reach (`min`) or a limit to stay
 	 * under (`max`). For `max` habits `target` is the limit — `0` means
@@ -322,6 +326,9 @@ export interface HabitDefinition {
 export interface NewHabitOptions {
 	name: string;
 	type: HabitType;
+	/** One signed numeric state per day; original Task Genius mapping format. */
+	mapping?: Record<string, string>;
+	bravoPoints?: number;
 	goalDirection: GoalDirection;
 	frequency: HabitFrequency;
 	weekdays: number[];

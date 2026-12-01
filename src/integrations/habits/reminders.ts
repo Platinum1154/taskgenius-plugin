@@ -220,6 +220,7 @@ export function reminderLines(
 		if (
 			habit.stopped ||
 			habit.goalDirection === "max" ||
+			habit.type === "mapping" ||
 			habit.times.length === 0 ||
 			isPausedOn(habit, dateKey) ||
 			isFailedOn(habit, dateKey) ||
@@ -440,6 +441,7 @@ export class ReminderSync {
 				!edited.has(habit.name) ||
 				habit.stopped ||
 				habit.goalDirection === "max" ||
+			habit.type === "mapping" ||
 				isPausedOn(habit, dateKey) ||
 				isFailedOn(habit, dateKey) ||
 				!isDue(habit, today)

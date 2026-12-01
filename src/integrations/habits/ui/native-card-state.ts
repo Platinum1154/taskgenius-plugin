@@ -6,6 +6,7 @@ import { fromDateKey } from "../utils";
 export function nativeCardHeat(habit: HabitDefinition, key: string): { level: 0 | 1 | 2 | 3; overLimit: boolean } {
 	const date = fromDateKey(key), value = habit.records[key] || 0;
 	if (!date || isPausedOn(habit, key) || isSkippedOn(habit, key) || isFailedOn(habit, key)) return { level: 0, overLimit: false };
+	if (habit.type === "mapping") return { level: isDailyComplete(habit, key) ? 2 : 0, overLimit: false };
 	if (habit.goalDirection === "max") {
 		const actual = isFlexible(habit) ? flexiblePeriodTotal(habit, date) : value;
 		return { level: isDailyComplete(habit, key) ? 2 : actual > 0 ? 1 : 0, overLimit: actual > limitOf(habit) };

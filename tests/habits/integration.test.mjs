@@ -17,6 +17,7 @@ await build({
     export {MissedHabitsModal} from './src/integrations/habits/ui/missed-habits-modal';
     export {ConfirmModal} from './src/integrations/habits/ui/confirm-modal';
     export {NativeHabitCards} from './src/integrations/habits/ui/native-cards';
+    export {calculateDailyHabitPoints} from './src/managers/daily-points';
     export {nativeCardHeat} from './src/integrations/habits/ui/native-card-state';
     export {DEFAULT_SETTINGS, DEFAULT_FRONTMATTER_KEYS} from './src/integrations/habits/settings';
     export {planLegacyHabits, importLegacyHabits} from './src/integrations/habits/legacy-import';
@@ -35,7 +36,7 @@ await build({
     builder.onResolve({filter: /^obsidian$/}, () => ({path: path.resolve('tests/habits/obsidian-fixture.mjs')}));
   }}],
 });
-const {TaskGeniusHabits, ConfirmModal, Menu, HabitStore, NativeHabitCards, MissedHabitsModal, nativeCardHeat, Events, DEFAULT_SETTINGS, DEFAULT_FRONTMATTER_KEYS,
+const {TaskGeniusHabits, ConfirmModal, Menu, HabitStore, NativeHabitCards, calculateDailyHabitPoints, MissedHabitsModal, nativeCardHeat, Events, DEFAULT_SETTINGS, DEFAULT_FRONTMATTER_KEYS,
   planLegacyHabits, importLegacyHabits, isDue, isActive, isComplete, isDailyComplete, habitStats, missedInstances, isRescheduleTargetOpen, t, vaultFixture,
   ReminderSync, NoteHabitSync, computeNoteValue, applyCommentLog, parseCommentLog, generateSummary, ExportModal, resolveTaskPoints, taskCompletionTransactionId} = await import(pathToFileURL(path.join(directory, 'integration.mjs')));
 const settings = extra => ({...structuredClone(DEFAULT_SETTINGS), ...extra});
@@ -527,4 +528,82 @@ test('the native card Stop habit menu stops tracking while keeping the Markdown 
  }finally{
   ConfirmModal.ask=ask;cards.unload();dom.window.close();delete globalThis.document;delete globalThis.window;
  }
+});
+
+
+test('mapping records persist signed values and zero, replace one day and clear only with null',async()=>{
+ const f=vaultFixture(),config=settings({frontmatterKeys:{...DEFAULT_FRONTMATTER_KEYS,records:'状态日志'}});await f.app.vault.createFolder('Habits');
+ const file=await f.app.vault.create('Habits/State.md','---\n'+JSON.stringify({type:'mapping',mapping:{'-2':'Low','0':'Neutral','3':'Good','0.33333':'Fraction'},bravoPoints:10,frequency:'daily',状态日志:{'2026-11-01':3},custom:'keep'})+'\n---\nBody');
+ const store=new HabitStore(f.app,()=>config,async()=>{}),h=store.getHabits()[0];
+ await store.setRecord(h,'2026-11-02',-2);await store.setRecord(h,'2026-11-03',0);
+ let raw=f.metadata.get(file.path).frontmatter;assert.deepEqual(raw.状态日志,{'2026-11-01':3,'2026-11-02':-2,'2026-11-03':0});
+ assert.equal(isComplete(store.getHabits()[0],'2026-11-02'),true);assert.equal(isComplete(store.getHabits()[0],'2026-11-03'),true);assert.equal(isComplete(store.getHabits()[0],'2026-11-04'),false);
+ await store.setRecord(h,'2026-11-02',3);assert.equal(Object.keys(raw.状态日志).length,3);
+ await store.setRecord(h,'2026-11-02',null);assert.equal(Object.hasOwn(raw.状态日志,'2026-11-02'),false);assert.equal(raw.状态日志['2026-11-03'],0);
+ await store.setRecord(h,'2026-11-04',0.33333);assert.equal(raw.状态日志['2026-11-04'],0.33333);
+ await assert.rejects(()=>store.setRecord(h,'2026-11-04',99));await assert.rejects(()=>store.setRecord(h,'2026-11-04',NaN));
+ assert.equal(raw.custom,'keep');assert.match(await f.app.vault.read(file),/Body/);
+});
+
+test('a selected zero or negative state counts as one completed day in statistics and heatmaps',()=>{
+ const h=habit({type:'mapping',frequency:'daily',startDate:'2026-11-01',mapping:{'-2':'Low','0':'Neutral','3':'Good'},records:{'2026-11-01':-2,'2026-11-02':0,'2026-11-03':3}});
+ for(const day of ['2026-11-01','2026-11-02','2026-11-03']) {assert.equal(isDailyComplete(h,day),true);assert.equal(nativeCardHeat(h,day).level,2);}
+ assert.equal(isDailyComplete(h,'2026-11-04'),false);assert.equal(nativeCardHeat(h,'2026-11-04').level,0);
+ assert.equal(habitStats(h,{start:date('2026-11-01'),end:date('2026-11-04')},date('2026-11-04')).completed,3);
+ h.failed=['2026-11-01'];h.skipped=['2026-11-02'];assert.equal(isComplete(h,'2026-11-01'),false);assert.equal(isComplete(h,'2026-11-02'),false);
+});
+
+test('native state dropdown writes to the original Markdown record and recalculates signed points',async()=>{
+ globalThis.testLanguage='en';const dom=new JSDOM('<body></body>');installObsidianDom(dom.window);globalThis.document=dom.window.document;globalThis.window=dom.window;
+ const f=vaultFixture(),config=settings();await f.app.vault.createFolder('Habits');const file=await f.app.vault.create('Habits/State.md','---\n'+JSON.stringify({type:'mapping',frequency:'daily',mapping:{'-2':'Low','0':'Neutral','3':'Good'},bravoPoints:10,startDate:'2026-11-01',records:{'2026-11-01':3}})+'\n---\nOriginal body');
+ // Persist the mock frontmatter to text as the real Obsidian file API does.
+ const original=f.app.fileManager.processFrontMatter;f.app.fileManager.processFrontMatter=async(file,change)=>{await original(file,change);await f.app.vault.modify(file,'---\n'+JSON.stringify(f.metadata.get(file.path).frontmatter)+'\n---\nOriginal body');};
+ const store=new HabitStore(f.app,()=>config,async()=>{}),root=document.body.createDiv(),cards=new NativeHabitCards(f.app,store,config,new Events(),root);cards.selectedDate=date('2026-11-02');cards.onload();
+ const pick=async value=>{const select=root.querySelector('.tg-habit-mapping-select');assert.ok(select);select.value=value;select.dispatchEvent(new dom.window.Event('change'));await new Promise(resolve=>setTimeout(resolve,0));};
+ const points=()=>calculateDailyHabitPoints([{name:'State',path:file.path,frontmatter:JSON.parse(f.text.get(file.path).split('---')[1])}],{},'2026-11-02')[0];
+ try {
+  await pick('-2');assert.equal(points().todayPoints,-20);assert.equal(points().points,10);assert.equal(points().entries,2);assert.equal(root.querySelector('.tg-native-habit-card').classList.contains('is-done'),true);
+  await pick('0');assert.equal(points().todayPoints,0);assert.equal(points().entries,2);assert.equal(root.querySelector('select').value,'0');assert.equal(isComplete(store.getHabits()[0],'2026-11-02'),true);
+  await pick('3');assert.equal(points().todayPoints,30);assert.equal(points().entries,2);
+  await pick('');assert.equal(points().entries,1);assert.equal(points().points,30);assert.equal(isComplete(store.getHabits()[0],'2026-11-02'),false);
+  assert.equal(store.getHabits()[0].records['2026-11-01'],3);assert.match(f.text.get(file.path),/Original body/);
+ } finally {cards.unload();dom.window.close();delete globalThis.document;delete globalThis.window;}
+});
+
+test('legacy native mapping import preserves labels and all signed values as a mapping habit',async()=>{
+ const f=vaultFixture(),config=settings(),source={id:'state',name:'State',type:'mapping',icon:'smile',mapping:{'-2':'Low','0':'Neutral','3':'Good'},completions:{'2026-11-01':-2,'2026-11-02':0}};
+ const plans=planLegacyHabits([source]);assert.equal(plans[0].type,'mapping');assert.deepEqual(plans[0].mapping,source.mapping);
+ await importLegacyHabits(f.app,config,plans);const h=new HabitStore(f.app,()=>config,async()=>{}).getHabits()[0];assert.equal(h.type,'mapping');assert.deepEqual(h.mapping,source.mapping);assert.deepEqual(h.records,source.completions);
+});
+
+
+test('creating and editing mapping habits stores options and keeps signed history and unrelated fields',async()=>{
+ const f=vaultFixture(),config=settings();await f.app.vault.createFolder('Habits');const store=new HabitStore(f.app,()=>config,async()=>{});
+ const options={name:'State',type:'mapping',mapping:{'-2':'Low','0':'Neutral','3':'Good'},bravoPoints:10,goalDirection:'max',frequency:'weekly',weekdays:[1],monthDay:1,intervalDays:2,times:[],target:1,unit:'',step:1,weeklyTarget:0,monthlyTarget:0,weeklyPerfect:false,monthlyPerfect:false,icon:'smile',color:'',group:'',useGroupColor:false,tags:[],noteFolder:'',noteFilenameFormat:'',templatePath:'',noteCompletionMode:'chars',noteChecklistRequirement:'all',noteChecklistMin:1,noteFailKeyword:''};
+ const file=await store.createHabit(options);let h=store.getHabits()[0];assert.equal(h.frequency,'daily');assert.equal(h.goalDirection,'min');assert.equal(h.bravoPoints,10);assert.deepEqual(h.mapping,options.mapping);
+ await store.setRecord(h,'2026-11-01',-2);await store.setRecord(h,'2026-11-02',0);f.metadata.get(file.path).frontmatter.custom='keep';
+ await store.updateHabit(store.getHabits()[0],{...options,bravoPoints:2,mapping:{'-3':'Changed','0':'Zero'}});
+ h=store.getHabits()[0];assert.deepEqual(h.records,{'2026-11-01':-2,'2026-11-02':0});assert.equal(isComplete(h,'2026-11-01'),true);assert.equal(f.metadata.get(file.path).frontmatter.custom,'keep');
+ await assert.rejects(()=>store.createHabit({...options,name:'Invalid',mapping:{}}));assert.equal(f.app.vault.getAbstractFileByPath('Habits/Invalid.md'),null);
+});
+
+test('mapping backfill cannot overwrite a zero state that arrived after opening the dialog',async()=>{
+ const f=vaultFixture(),config=settings();await f.app.vault.createFolder('Habits');const file=await f.app.vault.create('Habits/State.md','---\n'+JSON.stringify({type:'mapping',mapping:{'-1':'Low','0':'Neutral','1':'Good'},records:{}})+'\n---\n');
+ const store=new HabitStore(f.app,()=>config,async()=>{}),h=store.getHabits()[0];await store.setRecord(h,'2026-11-01',0);
+ await assert.rejects(()=>store.setRecord(h,'2026-11-01',-1,null));assert.equal(f.metadata.get(file.path).frontmatter.records['2026-11-01'],0);
+});
+
+
+test('missed state backfill offers the state selector and accepts negative and zero choices',async()=>{
+ const dom=new JSDOM('<body></body>');installObsidianDom(dom.window);globalThis.document=dom.window.document;globalThis.testLanguage='en';
+ const f=vaultFixture(),config=settings();await f.app.vault.createFolder('Habits');await f.app.vault.create('Habits/State.md','---\n'+JSON.stringify({type:'mapping',frequency:'daily',startDate:'2026-11-01',mapping:{'-2':'Low','0':'Neutral','3':'Good'},records:{}})+'\n---\n');
+ const store=new HabitStore(f.app,()=>config,async()=>{});
+ try {
+  for(const [index,value] of ['-2','0'].entries()) {
+   const h=store.getHabits()[0],key=`2026-11-0${index+1}`,modal=new MissedHabitsModal(f.app,store,[h],()=>{});modal.contentEl=document.body.createDiv();modal.renderOriginalDay({habit:h,dateKey:key});
+   const select=modal.contentEl.querySelector('select'),confirm=[...modal.contentEl.querySelectorAll('button')].find(b=>b.textContent==='Confirm');assert.ok(select);assert.equal(confirm.disabled,true);
+   select.value=value;select.dispatchEvent(new dom.window.Event('change'));await new Promise(resolve=>setImmediate(resolve));assert.equal(confirm.disabled,false);confirm.click();await new Promise(resolve=>setImmediate(resolve));
+   assert.equal(store.getHabits()[0].records[key],Number(value));assert.equal(isComplete(store.getHabits()[0],key),true);modal.contentEl.remove();
+  }
+ } finally {dom.window.close();delete globalThis.document;}
 });

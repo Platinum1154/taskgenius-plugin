@@ -20,7 +20,7 @@ const owned=[
  "dataflow/Orchestrator.ts",
  'components/features/planner/TaskPlanner.ts', 'components/features/gantt/gantt.ts', 'utils/date/date-helper.ts', 'utils/date/optional-date-time.ts', 'components/features/task/edit/TaskDetailsModal.ts', 'components/features/task/edit/MetadataEditor.ts',
 
- 'integrations/habits/ui/modal-close.ts',
+ 'integrations/habits/ui/modal-close.ts', 'integrations/habits/mapping-habit.ts', 'integrations/habits/ui/mapping-control.ts',
   'components/features/task/view/content.ts',
   'components/features/fluent/components/FluentTopNavigation.ts', 'components/features/fluent/components/ProjectList.ts', 'components/features/fluent/components/FluentSidebar.ts',
   'components/features/fluent/managers/FluentLayoutManager.ts',
@@ -31,7 +31,7 @@ const owned=[
   'components/features/calendar/views/tg-agenda-view.ts',
   'components/ui/behavior/ViewComponentManager.ts',
   'pages/FluentTaskView.ts', 'integrations/habits/ui/habit-modal.ts',
-  'mcp/auth/AuthMiddleware.ts', 'services/view-settings-signature.ts', 'integrations/habits/ui/modal-close.ts', 'dataflow/events/Events.ts', 'utils/ui/view-mode-utils.ts',
+  'mcp/auth/AuthMiddleware.ts', 'services/view-settings-signature.ts', 'integrations/habits/ui/modal-close.ts', 'integrations/habits/mapping-habit.ts', 'integrations/habits/ui/mapping-control.ts', 'dataflow/events/Events.ts', 'utils/ui/view-mode-utils.ts',
   'utils/ui/tree-view-utils.ts',
 	'components/features/gantt/drag-pan.ts', 'components/features/gantt/task-renderer.ts', 'utils/task/priority-utils.ts', 'services/markdown-status-sync.ts', 'utils/task/filter-compatibility.ts', 'utils/task/saved-task-filters.ts', 'utils/task/project-calendar.ts', 'components/features/quadrant/quadrant-column.ts', 'components/features/table/TableRenderer.ts', 'components/features/fluent/components/SavedTaskFilterModal.ts',
 	'components/features/rewards/PointsDashboard.ts', 'managers/points-service.ts', 'managers/daily-points.ts', 'managers/daily-task-points.ts', 'managers/points-utils.ts', 'managers/reward-catalog.ts', 'utils/adapters/TaskCalendarAdapter.ts', 'utils/date/date-utils.ts',
@@ -955,4 +955,35 @@ test('managed calendars retain an explicitly supplied calendar context-menu call
  const calendar=manager.getOrCreateComponent('calendar'),original=task('explicit-handler');calendar.tasks=[original];
  calendar.onEventContextMenu(new window.MouseEvent('contextmenu'),original);
  assert.deepEqual(calls,['calendar']);calendar.unload();manager.unload();e.close();
+});
+
+
+test('state check-in creation offers editable signed states and a multiplier in the existing habit dialog',async()=>{
+ const e=environment(),created=[];const store={getHabits:()=>[],getGroupStyle:()=>undefined,createHabit:async options=>{created.push(options);return {path:'Habits/State.md'};}};
+ const modal=new HabitModal(e.app,store,()=>{});modal.open();
+ let type=[...modal.contentEl.querySelectorAll('select')].find(select=>[...select.options].some(option=>option.value==='mapping'));assert.ok(type);type.value='mapping';type.dispatchEvent(new window.Event('change'));
+ const name=[...modal.contentEl.querySelectorAll('.setting-item')].find(row=>row.querySelector('.setting-item-name')?.textContent==='Name').querySelector('input');name.value='Daily state';name.dispatchEvent(new window.Event('input'));
+ assert.equal([...modal.contentEl.querySelectorAll('.setting-item-name')].some(el=>el.textContent==='Frequency'),false);
+ const rows=modal.contentEl.querySelectorAll('.tg-habit-mapping-row');assert.equal(rows.length,3);
+ for (const [index,value] of ['-2','0','3'].entries()) {const input=rows[index].querySelector('input[type=number]');assert.equal(input.min,'');input.value=value;input.dispatchEvent(new window.Event('input'));}
+ const rate=[...modal.contentEl.querySelectorAll('.setting-item')].find(row=>row.querySelector('.setting-item-name')?.textContent==='Point multiplier').querySelector('input');rate.value='10';rate.dispatchEvent(new window.Event('input'));
+ if(process.env.TG_MAPPING_LAYOUT_DIR) {
+  const target=process.env.TG_MAPPING_LAYOUT_DIR;fs.mkdirSync(target,{recursive:true});
+  for(const input of modal.contentEl.querySelectorAll('input')) input.setAttribute('value',input.value);
+  fs.writeFileSync(path.join(target,'mapping-modal.html'),'<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;background:#1b1d1f;color:#ddd;font:14px system-ui;--text-normal:#ddd;--background-modifier-border:#454545;--interactive-accent:#8b5cf6;--radius-m:8px}.modal{box-sizing:border-box;width:min(640px,94vw);margin:24px auto;padding:20px;background:#252728;border:1px solid #555;border-radius:12px}.setting-item{display:flex;gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid #444}.setting-item-info{flex:1}.setting-item-control{display:flex;gap:8px;justify-content:flex-end}.setting-item-description{font-size:12px;color:#aaa}input,select,button{box-sizing:border-box;max-width:100%;padding:6px 10px;background:#333;color:#ddd;border:1px solid #666;border-radius:5px}input[type=checkbox]{width:auto}summary{padding:10px}</style><style>'+fs.readFileSync('src/integrations/habits/task-genius.css','utf8')+'</style>'+modal.modalEl.outerHTML);
+ }
+
+ [...modal.contentEl.querySelectorAll('button')].find(button=>button.textContent==='Create habit').click();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(created.length,1);assert.equal(created[0].type,'mapping');assert.equal(created[0].bravoPoints,10);assert.deepEqual(Object.keys(created[0].mapping).sort(),['-2','0','3']);assert.equal(created[0].frequency,'daily');assert.equal(created[0].goalDirection,'min');
+ e.close();
+});
+
+
+test('state configuration rejects duplicate values and empty multipliers before saving',async()=>{
+ const e=environment();let writes=0;const store={getHabits:()=>[],getGroupStyle:()=>undefined,createHabit:async()=>{writes++;return null;}};
+ const modal=new HabitModal(e.app,store,()=>{});modal.open();const type=[...modal.contentEl.querySelectorAll('select')].find(el=>[...el.options].some(o=>o.value==='mapping'));type.value='mapping';type.dispatchEvent(new window.Event('change'));
+ const values=[...modal.contentEl.querySelectorAll('.tg-habit-mapping-row input[type=number]')];values[0].value='0';values[0].dispatchEvent(new window.Event('input'));
+ const save=[...modal.contentEl.querySelectorAll('button')].find(b=>b.textContent==='Create habit');save.click();await new Promise(resolve=>setImmediate(resolve));assert.equal(writes,0);assert.match(globalThis.lastNotice,/unique numeric value/);
+ values[0].value='-2';values[0].dispatchEvent(new window.Event('input'));const rate=[...modal.contentEl.querySelectorAll('.setting-item')].find(row=>row.querySelector('.setting-item-name')?.textContent==='Point multiplier').querySelector('input');rate.value='';rate.dispatchEvent(new window.Event('input'));save.click();await new Promise(resolve=>setImmediate(resolve));assert.equal(writes,0);
+ modal.close();e.close();
 });

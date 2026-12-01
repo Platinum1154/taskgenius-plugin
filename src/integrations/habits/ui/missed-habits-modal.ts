@@ -1,3 +1,4 @@
+import { renderMappingControl } from "./mapping-control";
 import { installHabitClose } from "./modal-close";
 import {
 	App,
@@ -130,16 +131,19 @@ export class MissedHabitsModal extends Modal {
 		contentEl.createEl("p", { text: t("This habit is already due every day. Ignore this miss or record it on its original day.") });
 
 		const previous = habit.records[dateKey] || 0;
-		let value = habit.type === "binary" ? 1 : previous;
+		let value: number | null = habit.type === "mapping" ? null : habit.type === "binary" ? 1 : previous;
+  const valid = () => value !== null && Number.isFinite(value) && (habit.type === "mapping" ? Object.prototype.hasOwnProperty.call(habit.mapping || {}, String(value)) : value > 0);
 		let confirm: ButtonComponent | undefined;
-		if (habit.type !== "binary") {
+		if (habit.type === "mapping") {
+   renderMappingControl(contentEl, null, habit, dateKey, async next => { value = next; confirm?.setDisabled(!valid()); });
+  } else if (habit.type !== "binary") {
 			new Setting(contentEl).setName(habit.unit || t("Value")).addText(text => {
 				text.inputEl.type = "number";
 				text.inputEl.min = "0";
 				text.inputEl.step = "any";
 				text.setValue(previous ? String(previous) : "").onChange(input => {
 					value = Number(input);
-					confirm?.setDisabled(!Number.isFinite(value) || value <= 0);
+					confirm?.setDisabled(!valid());
 				});
 			});
 		}
@@ -147,12 +151,12 @@ export class MissedHabitsModal extends Modal {
 			.addButton(button => button.setButtonText(t("Back")).onClick(() => this.renderList()))
 			.addButton(button => {
 				confirm = button;
-				button.setButtonText(t("Confirm")).setCta().setDisabled(value <= 0).onClick(async () => {
+				button.setButtonText(t("Confirm")).setCta().setDisabled(!valid()).onClick(async () => {
 					const recordedValue = value;
-					if (!Number.isFinite(recordedValue) || recordedValue <= 0) return;
+					if (recordedValue === null || !valid()) return;
 					button.setDisabled(true);
 					try {
-						await this.store.setRecord(habit, dateKey, recordedValue, previous);
+						await this.store.setRecord(habit, dateKey, recordedValue, habit.type === "mapping" && !Object.prototype.hasOwnProperty.call(habit.records, dateKey) ? null : previous);
 						this.habits = this.habits.map(item => item.path === habit.path
 							? { ...item, records: { ...item.records, [dateKey]: recordedValue } }
 							: item);

@@ -1,3 +1,4 @@
+import { hasMappingRecord } from "./mapping-habit";
 import type { HabitDefinition } from "./types";
 import {
 	addDays,
@@ -416,6 +417,7 @@ export function trackingStartKey(
  * day onward (see {@link limitStartKey}).
  */
 export function isComplete(habit: HabitDefinition, dateKey: string): boolean {
+ if (habit.type === "mapping") return hasMappingRecord(habit, dateKey) && !isFailedOn(habit, dateKey) && !isPausedOn(habit, dateKey);
 	const target = rescheduleTarget(habit, dateKey);
 	if (target) {
 		// A rescheduled day's completion lives entirely on its new day —

@@ -73,6 +73,7 @@ export class Setting {
   addToggle(callback) {return this.addControl('toggle',callback);}
   addDropdown(callback) {return this.addControl('dropdown',callback);}
   addTextArea(callback) {return this.addControl('textarea',callback);}
+  addColorPicker(callback) {return this.addControl('color', component=>{component.inputEl.type='color';callback(component);});}
   addExtraButton(callback) {return this.addControl('button',callback);}
   addButton(callback) {return this.addControl('button',callback);}
 }

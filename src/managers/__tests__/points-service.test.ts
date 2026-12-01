@@ -113,3 +113,12 @@ test("a redemption while the catalog is open cannot be overwritten by stale inve
  await expect(service.saveRewardCatalog('Trip -100\nTea -2 | 3',original)).rejects.toThrow('Rewards changed');
  expect(plugin.settings.rewards.rewardItems[0].inventory).toBe(2);expect((await service.snapshot()).manual).toHaveLength(2);
 });
+
+
+test("negative mapping states can make the total point balance negative without rewriting the ledger",async()=>{
+ const {service,entries}=harness();const file=Object.assign(new TFile(),{path:'Habits/State.md',basename:'State'});
+ entries.set(file.path,{file,data:{habit:true,type:'mapping',bravoPoints:10,mapping:{'-2':'Low','0':'Neutral'},records:{'2026-11-01':-2}}});
+ const original=(await service.snapshot()).manual;expect((await service.snapshot()).balance).toBe(-9.5);
+ entries.get(file.path)!.data.records['2026-11-01']=0;
+ expect((await service.snapshot()).balance).toBe(10.5);expect((await service.snapshot()).manual).toEqual(original);
+});

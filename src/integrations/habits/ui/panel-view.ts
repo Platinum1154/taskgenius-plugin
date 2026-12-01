@@ -1,3 +1,4 @@
+import { renderMappingControl } from "./mapping-control";
 import {
 	debounce,
 	Events,
@@ -514,6 +515,15 @@ export class HabitsPanelView extends ItemView {
 		const done = this.isDone(habit);
 		row.toggleClass("is-done", done);
 
+  if (habit.type === "mapping") {
+   const key = this.todayKey();
+   renderMappingControl(main, this, habit, key, async value => {
+    await this.store.setRecord(habit, key, value);
+    if (value === null) delete habit.records[key]; else habit.records[key] = value;
+    this.reload();
+   });
+   return;
+  }
 		if (isFlexible(habit)) {
 			this.renderFlexibleRow(main, habit, row);
 			return;
