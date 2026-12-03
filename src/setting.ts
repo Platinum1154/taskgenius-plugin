@@ -43,7 +43,7 @@ import { renderFileFilterSettingsTab } from "./components/features/settings/tabs
 import { SettingsSearchComponent } from "./components//features/settings/components/SettingsSearchComponent";
 import { renderMcpIntegrationSettingsTab } from "./components/features/settings/tabs/McpIntegrationSettingsTab";
 import { IframeModal } from "@/components/ui/modals/IframeModal";
-import { renderTaskTimerSettingTab } from "./components/features/settings/tabs/TaskTimerSettingsTab";
+import { renderTimeTrackingSettingTab } from "./components/features/settings/tabs/TimeTrackingSettingsTab";
 import { renderBasesSettingsTab } from "./components/features/settings/tabs/BasesSettingsTab";
 import { renderWorkspaceSettingsTab } from "@/components/features/settings/tabs/WorkspaceSettingTab";
 import type { PointsDashboard } from "./components/features/rewards/PointsDashboard";
@@ -152,8 +152,8 @@ export class TaskProgressBarSettingTab extends PluginSettingTab {
 			category: "management",
 		},
 		{
-			id: "task-timer",
-			name: settingsText("Task Timer"),
+			id: "time-tracking",
+			name: settingsText("Time tracking"),
 			icon: "timer",
 			category: "workflow",
 		},
@@ -652,9 +652,9 @@ export class TaskProgressBarSettingTab extends PluginSettingTab {
 		const quickCaptureSection = this.createTabSection("quick-capture");
 		this.displayQuickCaptureSettings(quickCaptureSection);
 
-		// Task Timer Tab
-		const taskTimerSection = this.createTabSection("task-timer");
-		this.displayTaskTimerSettings(taskTimerSection);
+		// Independent time tracking
+		const timeTrackingSection = this.createTabSection("time-tracking");
+		this.displayTimeTrackingSettings(timeTrackingSection);
 
 
 		// Timeline Sidebar Tab
@@ -764,8 +764,8 @@ export class TaskProgressBarSettingTab extends PluginSettingTab {
 				return `${base}/date-priority`;
 			case "quick-capture":
 				return `${base}/quick-capture`;
-			case "task-timer":
-				return `${base}/task-timer`;
+			case "time-tracking":
+				return base;
 			case "workflow":
 				return `${base}/workflows`;
 			case "timeline-sidebar":
@@ -829,8 +829,8 @@ export class TaskProgressBarSettingTab extends PluginSettingTab {
 		renderQuickCaptureSettingsTab(this, containerEl);
 	}
 
-	private displayTaskTimerSettings(containerEl: HTMLElement): void {
-		this.renderTaskTimerSettingsTab(containerEl);
+	private displayTimeTrackingSettings(containerEl: HTMLElement): void {
+		this.renderTimeTrackingSettingsTab(containerEl);
 	}
 
 
@@ -918,7 +918,7 @@ export class TaskProgressBarSettingTab extends PluginSettingTab {
 	// 	this.renderExperimentalSettingsTab(containerEl);
 	// }
 
-	private renderTaskTimerSettingsTab(containerEl: HTMLElement): void {
-		renderTaskTimerSettingTab(this, containerEl);
+	private renderTimeTrackingSettingsTab(containerEl: HTMLElement): void {
+		renderTimeTrackingSettingTab(this, containerEl);
 	}
 }

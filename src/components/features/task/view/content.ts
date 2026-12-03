@@ -15,8 +15,6 @@ import { t } from "@/translations/helper";
 import TaskProgressBarPlugin from "@/index";
 import { getInitialViewMode, saveViewMode } from "@/utils/ui/view-mode-utils";
 import { TopNavigation } from "@/components/features/fluent/components/FluentTopNavigation";
-import { TaskTimerManager } from "@/managers/timer-manager";
-import { TimerStatisticsPanel } from "./TimerStatisticsPanel";
 
 import "@/styles/task-list.css";
 import "@/styles/tree-view.css";
@@ -79,11 +77,6 @@ export class ContentComponent extends Component {
 
 	// Top Navigation reference (for registering custom buttons)
 	private topNavigation: TopNavigation | null = null;
-	private workingOnSummaryEl: HTMLElement | null = null;
-
-	// Timer Statistics Panel
-	private timerStatisticsPanel: TimerStatisticsPanel | null = null;
-	private isShowingTimerStats: boolean = false;
 
 	// State
 	private currentViewId: ViewMode = "inbox"; // Renamed from currentViewMode
@@ -603,10 +596,6 @@ export class ContentComponent extends Component {
 			this.notFilteredTasks = notFilteredTasks;
 			updateSignatures();
 			this.applyFilters();
-			// Update statistics panel if showing
-			if (this.timerStatisticsPanel) {
-				this.timerStatisticsPanel.setTasks(this.filteredTasks);
-			}
 			this.debounceRefreshTaskList();
 			return;
 		}
@@ -630,10 +619,6 @@ export class ContentComponent extends Component {
 		this.lastAllTasksSignature = nextAllSignature;
 		this.lastNotFilteredTasksSignature = nextNotFilteredSignature;
 		this.applyFilters();
-		// Update statistics panel if showing
-		if (this.timerStatisticsPanel) {
-			this.timerStatisticsPanel.setTasks(this.filteredTasks);
-		}
 		this.debounceRefreshTaskList();
 	}
 
@@ -659,11 +644,7 @@ export class ContentComponent extends Component {
 
 		// Handle working-on specific buttons
 		if (previousViewId === "working-on" && viewId !== "working-on") {
-			// Switching away from working-on
-			this.unregisterWorkingOnButtons();
 		} else if (previousViewId !== "working-on" && viewId === "working-on") {
-			// Switching to working-on
-			this.registerWorkingOnButtons();
 		}
 
 		this.applyFilters();
@@ -675,13 +656,12 @@ export class ContentComponent extends Component {
 	 */
 	public setTopNavigation(nav: TopNavigation | null): void {
 		if (this.topNavigation === nav) {
-			if (nav) { this.registerGroupByButton(); this.registerWorkingOnButtons(); }
+			if (nav) { this.registerGroupByButton(); }
 			return;
 		}
 		// Unregister old buttons if exists
 		if (this.topNavigation) {
 			this.unregisterGroupByButton();
-			this.unregisterWorkingOnButtons();
 		}
 
 		this.topNavigation = nav;
@@ -689,8 +669,6 @@ export class ContentComponent extends Component {
 		// Register buttons if nav is provided
 		if (nav) {
 			this.registerGroupByButton();
-			// Register working-on buttons if applicable
-			this.registerWorkingOnButtons();
 		}
 	}
 
@@ -728,128 +706,6 @@ export class ContentComponent extends Component {
 		console.log(
 			"[ContentComponent] Unregistered Group By button from TopNavigation"
 		);
-	}
-
-	/**
-	 * Register Working-On specific buttons (Timer Statistics)
-	 */
-	private registerWorkingOnButtons(): void {
-		if (!this.topNavigation) {
-			return;
-		}
-
-		// Only register if timer is enabled and we're in working-on view
-		if (
-			this.currentViewId !== "working-on" ||
-			!this.plugin.settings.taskTimer?.enabled
-		) {
-			return;
-		}
-
-		this.topNavigation.registerCustomButton({
-			id: "working-on-timer-stats",
-			icon: "bar-chart-2",
-			tooltip: t("Timer Statistics"),
-			onClick: () => {
-				this.toggleTimerStatisticsPanel();
-			},
-		});
-
-		console.log(
-			"[ContentComponent] Registered Timer Statistics button for working-on view"
-		);
-	}
-
-	/**
-	 * Unregister Working-On specific buttons
-	 */
-	private unregisterWorkingOnButtons(): void {
-		// Hide the statistics panel if showing
-		this.hideTimerStatisticsPanel();
-
-		if (!this.topNavigation) {
-			return;
-		}
-
-		this.topNavigation.unregisterCustomButton("working-on-timer-stats");
-	}
-
-	/**
-	 * Toggle Timer Statistics Panel
-	 */
-	private toggleTimerStatisticsPanel(): void {
-		if (this.isShowingTimerStats) {
-			this.hideTimerStatisticsPanel();
-		} else {
-			this.showTimerStatisticsPanel();
-		}
-	}
-
-	/**
-	 * Show Timer Statistics Panel
-	 */
-	private showTimerStatisticsPanel(): void {
-		if (this.timerStatisticsPanel) {
-			return; // Already showing
-		}
-
-		this.isShowingTimerStats = true;
-
-		// Hide the task list
-		this.taskListEl.hide();
-
-		// Create and show the statistics panel
-		this.timerStatisticsPanel = new TimerStatisticsPanel(
-			this.containerEl,
-			this.plugin,
-			this.filteredTasks,
-			{
-				onTaskClick: (task) => {
-					if (task) {
-						this.selectTask(task);
-					}
-				},
-				onTaskContextMenu: (event, task) => {
-					if (task && this.params.onTaskContextMenu) {
-						this.params.onTaskContextMenu(event, task);
-					}
-				},
-			}
-		);
-		this.addChild(this.timerStatisticsPanel);
-		this.timerStatisticsPanel.load();
-
-		// Update button state
-		this.updateTimerStatsButtonState();
-	}
-
-	/**
-	 * Hide Timer Statistics Panel
-	 */
-	private hideTimerStatisticsPanel(): void {
-		if (!this.timerStatisticsPanel) {
-			return; // Not showing
-		}
-
-		this.isShowingTimerStats = false;
-
-		// Remove the statistics panel
-		this.removeChild(this.timerStatisticsPanel);
-		this.timerStatisticsPanel = null;
-
-		// Show the task list
-		this.taskListEl.show();
-
-		// Update button state
-		this.updateTimerStatsButtonState();
-	}
-
-	/**
-	 * Update the timer stats button visual state
-	 */
-	private updateTimerStatsButtonState(): void {
-		// The button state can be indicated by adding/removing a class
-		// This is optional - could be used to highlight the button when panel is open
 	}
 
 	private applyFilters() {
@@ -908,11 +764,6 @@ export class ContentComponent extends Component {
 
 		// Update the task count display
 		this.countEl.setText(`${this.filteredTasks.length} ${t("tasks")}`);
-
-		// Keep timer statistics panel in sync with current filters
-		if (this.timerStatisticsPanel) {
-			this.timerStatisticsPanel.setTasks(this.filteredTasks);
-		}
 	}
 
 	private filterTasks(query: string) {
@@ -1030,9 +881,6 @@ export class ContentComponent extends Component {
 			this.nextTaskIndex = 0;
 			this.nextRootTaskIndex = 0;
 			this.rootTasks = [];
-
-			// Update working-on summary (if applicable)
-			this.renderWorkingOnSummary();
 
 			if (this.filteredTasks.length === 0) {
 				this.taskListEl.replaceChildren();
@@ -1312,73 +1160,6 @@ export class ContentComponent extends Component {
 		if (oldMarker) {
 			this.taskListObserver.unobserve(oldMarker); // Stop observing before removing
 			oldMarker.remove();
-		}
-	}
-
-	private renderWorkingOnSummary(): void {
-		// Only render for working-on view when timer is enabled
-		if (this.currentViewId !== "working-on") {
-			if (this.workingOnSummaryEl) {
-				this.workingOnSummaryEl.remove();
-				this.workingOnSummaryEl = null;
-			}
-			return;
-		}
-
-		if (!this.plugin.settings.taskTimer?.enabled) {
-			return;
-		}
-
-		if (!this.workingOnSummaryEl) {
-			this.workingOnSummaryEl = this.taskListEl.createDiv({
-				cls: "working-on-summary",
-			});
-		}
-
-		const timerManager = new TaskTimerManager(
-			this.plugin.settings.taskTimer
-		);
-
-		let activeDuration = 0;
-		let completedDuration = 0;
-		let activeCount = 0;
-
-		const accumulate = (task: Task, includeInActive: boolean) => {
-			const blockId = task.metadata?.id;
-			if (!blockId) return;
-			const timer = timerManager.getTimerByFileAndBlock(
-				task.filePath,
-				blockId
-			);
-			if (!timer) return;
-			const duration = timerManager.getCurrentDuration(timer.taskId);
-			if (includeInActive) {
-				activeDuration += duration;
-				activeCount++;
-			} else {
-				completedDuration += duration;
-			}
-		};
-
-		// Active timers from current filtered working-on tasks
-		this.filteredTasks.forEach((task) => accumulate(task, true));
-		// Completed timers (if any) from all tasks
-		this.notFilteredTasks
-			.filter((t) => t.completed)
-			.forEach((task) => accumulate(task, false));
-
-		const activeText = timerManager.formatDuration(activeDuration);
-		const completedText = timerManager.formatDuration(completedDuration);
-
-		this.workingOnSummaryEl.setText(
-			`⏱ ${t("Active timers")}: ${activeCount} · ${t(
-				"Total time"
-			)}: ${activeText} · ${t("Completed time")}: ${completedText}`
-		);
-
-		// Ensure the summary stays at the top
-		if (this.workingOnSummaryEl.parentElement !== this.taskListEl) {
-			this.taskListEl.prepend(this.workingOnSummaryEl);
 		}
 	}
 

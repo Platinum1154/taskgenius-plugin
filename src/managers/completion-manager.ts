@@ -15,7 +15,6 @@ import { CompleteActionExecutor } from "../executors/completion/complete-executo
 import { MoveActionExecutor } from "../executors/completion/move-executor";
 import { ArchiveActionExecutor } from "../executors/completion/archive-executor";
 import { DuplicateActionExecutor } from "../executors/completion/duplicate-executor";
-import { TaskTimerManager } from "./timer-manager";
 import { t } from "@/translations/helper";
 
 export class OnCompletionManager extends Component {
@@ -71,9 +70,6 @@ export class OnCompletionManager extends Component {
 
 	private async handleTaskCompleted(task: Task) {
 		console.log("handleTaskCompleted", task);
-
-		// Auto-stop timer when task is completed (if timer is enabled)
-		await this.autoStopTimerForCompletedTask(task);
 
 		// 检查是否存在 onCompletion 属性，但允许空值进入解析逻辑
 		if (!task.metadata.hasOwnProperty("onCompletion")) {
@@ -249,55 +245,6 @@ export class OnCompletionManager extends Component {
 				success: false,
 				error: `Execution failed: ${error.message}`,
 			};
-		}
-	}
-
-	/**
-	 * Auto-stop timer when a task is completed
-	 * Checks if the task has an active timer and completes it
-	 */
-	private async autoStopTimerForCompletedTask(task: Task): Promise<void> {
-		// Check if timer feature is enabled
-		if (!this.plugin.settings.taskTimer?.enabled) {
-			return;
-		}
-
-		// Get block ID from task metadata
-		const blockId = task.metadata?.id;
-		if (!blockId) {
-			return;
-		}
-
-		try {
-			const timerManager = new TaskTimerManager(
-				this.plugin.settings.taskTimer,
-			);
-
-			// Check if there's an active timer for this task
-			const timer = timerManager.getTimerByFileAndBlock(
-				task.filePath,
-				blockId,
-			);
-
-			if (
-				timer &&
-				(timer.status === "running" || timer.status === "paused")
-			) {
-				// Complete the timer and get duration
-				const duration = timerManager.completeTimer(timer.taskId);
-
-				if (duration) {
-					console.log(
-						`[OnCompletionManager] Timer auto-stopped for completed task. Duration: ${duration}`,
-					);
-					new Notice(t("Timer stopped") + `: ${duration}`);
-				}
-			}
-		} catch (error) {
-			console.error(
-				"[OnCompletionManager] Error auto-stopping timer:",
-				error,
-			);
 		}
 	}
 

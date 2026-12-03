@@ -1,3 +1,4 @@
+import { TimeTrackingPage } from "@/time-tracking/TimeTrackingPage";
 import { App, Component, setIcon } from "obsidian";
 import TaskProgressBarPlugin from "@/index";
 import { Task } from "@/types/task";
@@ -85,6 +86,7 @@ export class FluentComponentManager extends Component {
 	private projectsComponent: ProjectsComponent;
 	private habitComponent: Habit;
 	private pointsComponent: PointsDashboard;
+	private timeTrackingComponent: TimeTrackingPage;
 	private calendarComponent: CalendarComponent;
 	private kanbanComponent: KanbanComponent;
 	private ganttComponent: GanttComponent;
@@ -300,6 +302,10 @@ export class FluentComponentManager extends Component {
 		this.parentView.addChild(this.pointsComponent);
 		this.pointsComponent.load();
 
+		this.timeTrackingComponent = new TimeTrackingPage(this.app, this.plugin.timeTrackingStore, this.contentArea);
+		this.parentView.addChild(this.timeTrackingComponent);
+		this.timeTrackingComponent.load();
+
 		// Initialize CalendarComponent
 		this.calendarComponent = new CalendarComponent(
 			this.app,
@@ -383,7 +389,7 @@ export class FluentComponentManager extends Component {
 	 * Hide all components
 	 */
 	hideAllComponents(forceHideAll = false): void {
-		for (const component of [this.contentComponent, this.forecastComponent, this.tagsComponent, this.projectsComponent, this.habitComponent, this.pointsComponent, this.calendarComponent, this.kanbanComponent, this.ganttComponent]) component?.containerEl?.hide();
+		for (const component of [this.contentComponent, this.forecastComponent, this.tagsComponent, this.projectsComponent, this.habitComponent, this.pointsComponent, this.timeTrackingComponent, this.calendarComponent, this.kanbanComponent, this.ganttComponent]) component?.containerEl?.hide();
 		this.viewComponentManager?.hideAllComponents();
 		for (const component of this.twoColumnViewComponents.values()) component.containerEl.hide();
 		this.listContainer?.hide(); this.treeContainer?.hide();
@@ -517,6 +523,9 @@ export class FluentComponentManager extends Component {
 				// Standard view types
 				switch (viewId) {
 					case "rewards":
+					case "time-tracking":
+						targetComponent = this.timeTrackingComponent;
+						break;
 					case "points":
 						targetComponent = this.pointsComponent;
 						break;
@@ -874,6 +883,7 @@ export class FluentComponentManager extends Component {
 	 * Render loading state
 	 */
 	renderLoadingState(): void {
+		if (this.timeTrackingComponent && this.currentVisibleComponent === this.timeTrackingComponent) return;
 		console.log("[FluentComponent] renderLoadingState called");
 		if (this.contentArea) {
 			// Remove existing loading overlays
@@ -899,6 +909,7 @@ export class FluentComponentManager extends Component {
 		context: ErrorContext | string,
 		onRetry: () => void
 	): void {
+		if (this.timeTrackingComponent && this.currentVisibleComponent === this.timeTrackingComponent) return;
 		if (!this.contentArea) return;
 
 		// Parse context: support both new (ErrorContext) and old (string) formats
@@ -1078,6 +1089,7 @@ export class FluentComponentManager extends Component {
 			forecast: t("Forecast"),
 			review: t("Projects"),
 			habit: t("Habit"),
+			"time-tracking": t("Time tracking"),
 			calendar: t("Calendar"),
 			kanban: t("Kanban"),
 			gantt: t("Gantt"),

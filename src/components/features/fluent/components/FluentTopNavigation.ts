@@ -53,12 +53,12 @@ export class TopNavigation extends Component {
 	public updateContext(viewId: string): void {
 		this.contextViewId = viewId;
 		const label = this.containerEl.querySelector<HTMLElement>(".tg-active-filter-label");
-		if (label) label.hidden = !label.textContent || ["points", "rewards", "habit"].includes(viewId);
+		if (label) label.hidden = !label.textContent || ["points", "rewards", "habit", "time-tracking"].includes(viewId);
 
 		this.containerEl.show();
-		const taskContext = !["points", "rewards", "habit"].includes(viewId);
+		const taskContext = !["points", "rewards", "habit", "time-tracking"].includes(viewId);
 		(this.containerEl.querySelector(".tg-quick-filter-button") as HTMLElement | null)?.toggle(taskContext);
-		if (this.searchInput) this.searchInput.placeholder = t(viewId === "habit" ? "Search habits" : viewId === "rewards" ? "Search rewards" : viewId === "points" ? "Search bonuses, rewards and records" : "Search tasks, projects ...");
+		if (this.searchInput) this.searchInput.placeholder = t(viewId === "time-tracking" ? "Search time entries" : viewId === "habit" ? "Search habits" : viewId === "rewards" ? "Search rewards" : viewId === "points" ? "Search bonuses, rewards and records" : "Search tasks, projects ...");
 	}
 	private availableModes: ViewMode[] = ["list", "kanban", "tree", "calendar"];
 	private viewTabsContainer: HTMLElement | null = null;
@@ -429,7 +429,7 @@ export class TopNavigation extends Component {
 	public setActivePreset(id: string | null, advanced = false): void {
 		this.activePresetId = id;
 		const label = this.containerEl.querySelector<HTMLElement>(".tg-active-filter-label");
-		if (label) { label.textContent = id ? savedTaskFilters(this.plugin.settings.taskFilter?.presetTaskFilters).find(preset => preset.id === id)?.name || "" : advanced ? t("View filter") : ""; label.hidden = !label.textContent || ["points", "rewards", "habit"].includes(this.contextViewId); label.title = label.textContent || ""; }
+		if (label) { label.textContent = id ? savedTaskFilters(this.plugin.settings.taskFilter?.presetTaskFilters).find(preset => preset.id === id)?.name || "" : advanced ? t("View filter") : ""; label.hidden = !label.textContent || ["points", "rewards", "habit", "time-tracking"].includes(this.contextViewId); label.title = label.textContent || ""; }
 		this.containerEl.querySelector(".tg-quick-filter-button")?.classList.toggle("is-active", !!id);
 	}
 	public refresh() {

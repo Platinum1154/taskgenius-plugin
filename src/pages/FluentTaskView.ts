@@ -1188,6 +1188,8 @@ export class FluentTaskView extends ItemView {
 	/**
 	 * Update view with current state
 	 */
+	public navigateToView(viewId: string): void { this.actionHandlers.handleNavigate(viewId); }
+
 	public async refreshSettings(): Promise<void> {
 		if (this.isInitializing) return;
 		this.layoutManager.sidebar?.render();
@@ -1221,7 +1223,7 @@ export class FluentTaskView extends ItemView {
 		this.topNavigation?.updateAvailableModes(availableModes);
 
 		// Update task count
-		this.layoutManager.updateTaskMark();
+		this.layoutManager.updateTaskMark(this.currentViewId === "time-tracking" ? t("Time tracking") : undefined);
 
 		// Update sidebar active item
 		this.layoutManager.setSidebarActiveItem(this.currentViewId);
@@ -1230,13 +1232,13 @@ export class FluentTaskView extends ItemView {
 		this.layoutManager.setActiveProject(this.viewState.selectedProject || null);
 
 		// Show loading state
-		if (this.isLoading) {
+		if (this.isLoading && this.currentViewId !== "time-tracking") {
 			this.componentManager.renderLoadingState();
 			return;
 		}
 
 		// Show error state
-		if (this.loadError) {
+		if (this.loadError && this.currentViewId !== "time-tracking") {
 			this.componentManager.renderErrorState(
 				this.createErrorContext(
 					this.loadError,
