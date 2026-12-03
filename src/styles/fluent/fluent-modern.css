@@ -198,3 +198,10 @@ body.is-phone .tg-fluent-layout { padding-block: 0; }
 body.is-phone .tg-fluent-main-container { min-width: 0; gap: 4px; }
 body.is-phone .tg-fluent-container { min-height: 0; }
 body.is-phone .tg-fluent-content { min-height: 0; }
+
+/* Native floating navigation overlays the drawer as well as the main view.
+   Keep the last row reachable using the host's actual navigation inset. */
+body.is-phone .tg-fluent-sidebar-container.is-mobile-drawer .fluent-sidebar-content {
+ padding-bottom: max(12px, var(--view-bottom-spacing, 0px));
+ scroll-padding-bottom: max(12px, var(--view-bottom-spacing, 0px));
+}
