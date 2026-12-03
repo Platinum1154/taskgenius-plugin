@@ -16,7 +16,7 @@ const yaml = require(yamlPath);
 const directory = await mkdtemp(path.join(tmpdir(), 'tg-independent-time-'));
 after(() => rm(directory, {recursive:true, force:true}));
 await build({
- stdin:{contents:`export * from './src/time-tracking/model';export * from './src/time-tracking/store';export * from './src/time-tracking/TimeTrackingPage';export {migrateSettings} from './src/utils/settings-migration';export * from './tests/ui-audit/fixture.mjs';`,resolveDir:process.cwd(),loader:'ts'},
+ stdin:{contents:`export * from './src/time-tracking/model';export * from './src/time-tracking/calendar-model';export * from './src/time-tracking/TimeCalendar';export * from './src/time-tracking/store';export * from './src/time-tracking/TimeTrackingPage';export {migrateSettings} from './src/utils/settings-migration';export * from './tests/ui-audit/fixture.mjs';`,resolveDir:process.cwd(),loader:'ts'},
  bundle:true,format:'esm',platform:'node',outfile:path.join(directory,'time.mjs'),loader:{'.css':'empty'},logLevel:'silent',alias:{'@':path.resolve('src'),'moment':createRequire(require.resolve('obsidian/package.json')).resolve('moment')},
  plugins:[{name:'time-test-host',setup(builder){
   builder.onResolve({filter:/^obsidian$/},()=>({path:'host',namespace:'time-host'}));
@@ -24,7 +24,7 @@ await build({
   builder.onLoad({filter:/translations[\\/]helper\.ts$/},()=>({contents:'export const t = text => text;'}));
  }}],
 });
-const {TimeTrackingStore, TimeTrackingPage, TimeEntryModal, analyzeTime, timeRange, localDay, timeEntriesCsv, readTimeState, emptyTimeState, TIME_TRACKING_KEY, newTimeId, migrateSettings, vaultFixture, TFile} = await import(pathToFileURL(path.join(directory,'time.mjs')));
+const {TimeTrackingStore, TimeTrackingPage, TimeEntryModal, analyzeTime, timeRange, localDay, timeEntriesCsv, readTimeState, emptyTimeState, TIME_TRACKING_KEY, newTimeId, migrateSettings, vaultFixture, TFile, TimeCalendar, calendarDays, layoutDayEntries, moveCalendarEntry, resizeCalendarEntry, calendarRange} = await import(pathToFileURL(path.join(directory,'time.mjs')));
 
 function environment() {
  const dom = new JSDOM('<body></body>',{url:'https://obsidian.invalid',pretendToBeVisual:true});
@@ -243,7 +243,7 @@ test('the real page starts, pauses, resumes and stops without changing task file
 test('display ticks keep typed descriptions, focused inputs and the record DOM intact',async()=>{
  const e=environment();let page;try{
   await e.store.start('Study','Read',Date.now()-10000);page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();
-  page.descriptionEl.value='Unfinished input';page.descriptionEl.focus();const report=page.reportEl.firstChild,writes=e.writes;
+  page.activateTab('analysis');page.descriptionEl.value='Unfinished input';page.descriptionEl.focus();const report=page.reportEl.firstChild,writes=e.writes;
   for(let n=0;n<5;n++)page.updateClock();await e.store.updateActive(e.store.active.id,{type:'Study',description:'Synced description'});
   assert.equal(page.descriptionEl.value,'Unfinished input');assert.equal(document.activeElement,page.descriptionEl);assert.equal(page.reportEl.firstChild,report);assert.equal(e.writes,writes+1);
  }finally{page?.unload();e.close();}
@@ -254,7 +254,7 @@ test('CSV export clips a cross-midnight record to the selected day',async()=>{
  try {
   const a=new Date(2026,11,3,23,30).getTime(),b=new Date(2026,11,4,1).getTime();
   await e.store.saveEntry(entry(a,b));page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();
-  page.range='custom';page.from='2026-12-04';page.to='2026-12-04';await page.exportCsv();
+  page.activateTab('analysis');page.range='custom';page.from='2026-12-04';page.to='2026-12-04';await page.exportCsv();
   const csv=[...e.text].find(([name])=>name.endsWith('.csv'))[1];
   assert.ok(csv.includes(new Date(2026,11,4).toISOString()));assert.ok(csv.endsWith('"60"'));
  } finally {page?.unload();e.close();}
@@ -278,10 +278,95 @@ test('time filters change records and analysis together and the layout fixture u
   const now=Date.now();await e.store.saveEntry(entry(now-3600000,now-1800000,'Study','English'));
   await e.store.saveEntry(entry(now-1800000,now,'Work','Write'));
   page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();
-  page.range='all';page.renderReport();assert.equal(page.recordsEl.querySelectorAll('.tg-time-entry').length,2);
+  page.activateTab('analysis');page.range='all';page.renderReport();assert.equal(page.recordsEl.querySelectorAll('.tg-time-entry').length,2);
   page.filterType.value='Study';page.filterType.dispatchEvent(new window.Event('change'));assert.equal(page.recordsEl.querySelectorAll('.tg-time-entry').length,1);assert.match(page.reportEl.textContent,/00:30/);
   page.setSearchQuery('Missing');assert.equal(page.recordsEl.querySelectorAll('.tg-time-entry').length,0);
   page.setSearchQuery('');page.category='';page.renderReport();
   if(process.env.TG_LAYOUT_DIR){await writeFile(path.join(process.env.TG_LAYOUT_DIR,'time-tracking.html'),page.containerEl.outerHTML);}
+ }finally{page?.unload();e.close();}
+});
+
+test('calendar splits overnight records without changing the original time entry',()=>{
+ const value=entry(new Date(2026,11,3,23),new Date(2026,11,4,1));
+ const first=layoutDayEntries([value],new Date(2026,11,3)),second=layoutDayEntries([value],new Date(2026,11,4));
+ assert.equal(first[0].startMinute,1380);assert.equal(first[0].endMinute,1440);assert.equal(first[0].endsHere,false);
+ assert.equal(second[0].startMinute,0);assert.equal(second[0].endMinute,60);assert.equal(second[0].startsHere,false);
+ assert.equal(first[0].entry,value);assert.equal(second[0].entry,value);
+});
+
+test('overlapping calendar entries receive separate lanes and touching periods reuse space',()=>{
+ const day=new Date(2026,11,3),at=(h,m=0)=>new Date(2026,11,3,h,m);
+ const rows=[entry(at(8),at(10)),entry(at(9),at(10)),entry(at(10),at(11))];
+ const layout=layoutDayEntries(rows,day);
+ assert.equal(layout[0].lanes,2);assert.equal(layout[1].lanes,2);assert.notEqual(layout[0].lane,layout[1].lane);assert.equal(layout[2].lanes,1);
+});
+
+test('moving a time block preserves duration and exact seconds across DST and dates',()=>{
+ const previous=process.env.TZ;process.env.TZ='America/New_York';
+ try {
+  const original=entry(new Date(2026,2,7,10,0,13),new Date(2026,2,7,11,0,27));
+  const moved=moveCalendarEntry(original,1,30);
+  assert.equal(new Date(moved.start).getHours(),10);assert.equal(new Date(moved.start).getMinutes(),30);assert.equal(new Date(moved.start).getSeconds(),13);
+  assert.equal(Date.parse(moved.end)-Date.parse(moved.start),Date.parse(original.end)-Date.parse(original.start));
+ } finally {if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;}
+});
+
+test('resizing cannot produce negative time, and January weekly ranges stay calendar-correct',()=>{
+ const original=entry(new Date(2026,11,3,8),new Date(2026,11,3,9));
+ assert.equal(Date.parse(resizeCalendarEntry(original,'end',new Date(2026,11,3,7)).end)-Date.parse(original.start),60000);
+ const days=calendarDays(new Date(2027,0,1),'week');assert.equal(localDay(days[0]),'2026-12-28');assert.equal(localDay(days[6]),'2027-01-03');
+ const range=calendarRange(new Date(2027,0,1),'week');assert.equal(localDay(range[1]),'2027-01-04');
+});
+
+function calendarFixture(e,callbacks={}) {
+ const actions={create:[],edit:[],change:[],delete:[],continue:[]};
+ const calendar=new TimeCalendar(document.body,{onCreate:(...dates)=>actions.create.push(dates),onEdit:value=>actions.edit.push(value),onChange:async(value,original)=>actions.change.push([value,original]),onDelete:value=>actions.delete.push(value),onContinue:value=>actions.continue.push(value),onEditRunning(){},...callbacks});
+ calendar.onload();calendar.anchor=new Date(2026,11,3);calendar.renderGrid();
+ calendar.columns.forEach((column,index)=>column.getBoundingClientRect=()=>({left:48+index*100,top:0,width:100,height:1536,right:148+index*100,bottom:1536}));
+ calendar.scrollEl.getBoundingClientRect=()=>({left:0,top:0,width:748,height:2000,right:748,bottom:2000});
+ const pointer=(x,y)=>({button:0,pointerId:1,pointerType:'mouse',clientX:x,clientY:y,preventDefault(){}});
+ return {calendar,actions,pointer};
+}
+
+test('calendar drag-select prepopulates a period and Escape never creates a record',()=>{
+ const e=environment();let calendar;try{
+  const fixture=calendarFixture(e);({calendar}=fixture);const {pointer,actions}=fixture;
+  calendar.pointerDown(pointer(400,8*64),null,null);calendar.pointerMove(pointer(400,9*64));
+  assert.ok(document.querySelector('.tg-time-drag-tooltip'));
+  calendar.pointerUp(pointer(400,9*64));assert.equal(actions.create.length,1);
+  assert.equal(actions.create[0][0].getHours(),8);assert.equal(actions.create[0][1].getHours(),9);
+  calendar.pointerDown(pointer(400,10*64),null,null);calendar.pointerMove(pointer(400,11*64));
+  window.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape'}));calendar.pointerUp(pointer(400,11*64));
+  assert.equal(actions.create.length,1);assert.equal(document.querySelector('.tg-time-drag-tooltip'),null);assert.equal(document.querySelector('.tg-time-drag-preview'),null);
+ }finally{calendar?.unload();e.close();}
+});
+
+test('calendar moves and resizes saved records through the guarded Markdown store',async()=>{
+ const e=environment();let calendar;try{
+  const original=entry(new Date(2026,11,3,8),new Date(2026,11,3,9),'Study','Calendar record');await e.store.saveEntry(original);
+  const fixture=calendarFixture(e,{onChange:async(value,previous)=>e.store.saveEntry(value,previous)});({calendar}=fixture);const {pointer}=fixture;
+  calendar.setEntries([original],null);
+  calendar.pointerDown(pointer(400,8.5*64),original,null);calendar.pointerMove(pointer(500,9.5*64));calendar.pointerUp(pointer(500,9.5*64));await flush();
+  const moved=e.store.snapshot.entries[0];assert.equal(localDay(Date.parse(moved.start)),'2026-12-04');assert.equal(new Date(moved.start).getHours(),9);assert.equal(Date.parse(moved.end)-Date.parse(moved.start),3600000);
+  calendar.setEntries([moved],null);calendar.pointerDown(pointer(500,10*64),moved,'end');calendar.pointerMove(pointer(500,11*64));calendar.pointerUp(pointer(500,11*64));await flush();
+  assert.equal(new Date(e.store.snapshot.entries[0].end).getHours(),11);assert.equal(e.store.snapshot.entries[0].type,'Study');assert.equal(e.store.snapshot.entries[0].description,'Calendar record');
+ }finally{calendar?.unload();e.close();}
+});
+
+test('week navigation changes the title, day headings switch modes, and clock updates retain block nodes',()=>{
+ const e=environment();let calendar;try{
+  ({calendar}=calendarFixture(e));const original=entry(new Date(2026,11,3,8),new Date(2026,11,3,9));calendar.setEntries([original],null);
+  const node=document.querySelector('.tg-time-calendar-entry');calendar.setEntries(structuredClone([original]),null);calendar.updateNow(new Date(2026,11,3,10).getTime());assert.equal(document.querySelector('.tg-time-calendar-entry'),node);
+  assert.match(calendar.dateLabel.textContent,/49/);const title=calendar.dateLabel.textContent;calendar.navigate(1);assert.notEqual(calendar.dateLabel.textContent,title);assert.equal(localDay(calendar.getRange()[0]),'2026-12-07');
+  calendar.containerEl.querySelector('.tg-time-calendar-day-heading').click();assert.equal(calendar.days.length,1);
+ }finally{calendar?.unload();e.close();}
+});
+
+test('the main page defaults to a time grid and exposes analysis on its own tab',async()=>{
+ const e=environment();let page;try{
+  page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();
+  assert.equal(page.containerEl.dataset.timeTab,'calendar');assert.ok(page.containerEl.querySelector('.tg-time-calendar-body'));assert.equal(page.analysisPanel.hidden,true);
+  page.tabButtons.get('analysis').click();assert.equal(page.containerEl.dataset.timeTab,'analysis');assert.equal(page.calendar.containerEl.hidden,true);assert.ok(page.reportEl.querySelector('.tg-time-summary'));
+  page.tabButtons.get('calendar').click();assert.equal(page.containerEl.dataset.timeTab,'calendar');
  }finally{page?.unload();e.close();}
 });

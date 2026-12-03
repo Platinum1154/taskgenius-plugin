@@ -3457,6 +3457,18 @@ const translations = {
 	"Duration within selected range": "Duration within selected range",
 	"Show more records": "Show more records",
 	"Recorded periods": "Recorded periods",
+	"Time calendar": "Time calendar",
+	"Time analysis": "Time analysis",
+	"Previous period": "Previous period",
+	"Next period": "Next period",
+	"Choose calendar date": "Choose calendar date",
+	"Scroll to current time": "Scroll to current time",
+	"Resize start time": "Resize start time",
+	"Resize end time": "Resize end time",
+	"Recording in progress": "Recording in progress",
+	"New time entry": "New time entry",
+	"Time entry actions": "Time entry actions",
+
 };
 
 export default translations;
