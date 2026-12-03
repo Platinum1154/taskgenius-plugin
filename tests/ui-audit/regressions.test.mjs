@@ -14,6 +14,7 @@ const {JSDOM}=createRequire(require.resolve('jest-environment-jsdom'))('jsdom');
 const directory=await mkdtemp(path.join(tmpdir(),'tg-ui-audit-'));
 after(()=>rm(directory,{recursive:true,force:true}));
 const owned=[
+ 'utils/date/compact-date.ts',
  'utils/status-cycle-resolver.ts', 'components/features/task/view/forecast.ts',
  'components/features/quick-capture/modals/BaseQuickCaptureModal.ts', 'components/ui/feedback/StatusIndicator.ts', 'services/time-parsing-service.ts', 'components/features/task/edit/TaskDependencyPicker.ts', 'managers/icon-manager.ts', 'components/features/quick-capture/modals/QuickCaptureModalWithSwitch.ts', 'components/features/task/view/details.ts',
 
@@ -39,6 +40,9 @@ const owned=[
  'components/features/kanban/kanban.ts', 'components/features/quadrant/quadrant.ts', 'components/features/table/TableView.ts',
 ].map(file=>path.resolve('src',file));
 await build({stdin:{contents:`
+ export {formatCompactDate} from './src/utils/date/compact-date';
+ export {TaskListItemComponent} from './src/components/features/task/view/listItem.ts?metadata-audit';
+ export {TaskTreeItemComponent} from './src/components/features/task/view/treeItem.ts?metadata-audit';
  export {ForecastComponent} from './src/components/features/task/view/forecast';
  export {getTaskStatusGroup,getNextTaskStatusMark,getPausedTaskMarks} from './src/utils/status-cycle-resolver';
  export {TaskGeniusIconManager} from './src/managers/icon-manager';
@@ -83,6 +87,8 @@ await build({stdin:{contents:`
  bundle:true,format:'esm',platform:'node',outfile:path.join(directory,'ui.mjs'),loader:{'.css':'empty'},logLevel:'silent',
  alias:{'@':path.resolve('src'),'moment':createRequire(require.resolve('obsidian/package.json')).resolve('moment')},
  plugins:[{name:'isolated-ui-dependencies',setup(builder){
+   builder.onResolve({filter:/\?metadata-audit$/},args=>({path:path.resolve(args.path.replace('?metadata-audit','')),namespace:'metadata-audit'}));
+   builder.onLoad({filter:/.*/,namespace:'metadata-audit'},args=>({contents:fs.readFileSync(args.path,'utf8'),loader:'ts',resolveDir:path.dirname(args.path)}));
    builder.onResolve({filter:/^obsidian$/},()=>({path:path.resolve('tests/ui-audit/fixture.mjs')}));
    builder.onLoad({filter:/\.tsx?$/},args=>{
      if(!args.path.startsWith(path.resolve('src'))||owned.includes(args.path))return;
@@ -107,7 +113,7 @@ export function createEmbeddableMarkdownEditor(app,root,options){const input=roo
    });
  }}],
 });
-const {ForecastComponent,getTaskStatusGroup,getNextTaskStatusMark,getPausedTaskMarks,Component,Platform,FuzzySuggestModal,FluentLayoutManager,TaskGeniusIconManager,calendarWeekNumber,projectFolderContainer,getStatusIcon,ProjectFileManager,ProjectEditModal,ProjectCreateModal,openPeriodNote,attachDateTimePicker,QuickCaptureModal,getStatusText,DataflowOrchestrator,TaskPlanner,GanttComponent,TaskDetailsModal,TaskMetadataEditor,KanbanComponent,QuadrantComponent,QUADRANT_DEFINITIONS,TableView,TableRenderer,FluentSidebar,Menu,QuadrantColumnComponent,registerGanttPan,MarkdownStatusSync,TaskRendererComponent,SavedTaskFilterModal,ContentComponent,TopNavigation,FluentDataManager,FluentComponentManager,FluentActionHandlers,CalendarComponent,ViewComponentManager,FluentTaskView,HabitModal,PointsDashboard,snapshotViewSettings,AuthMiddleware,ProjectList,vaultFixture,moment}=await import(pathToFileURL(path.join(directory,'ui.mjs')));
+const {formatCompactDate,TaskListItemComponent,TaskTreeItemComponent,ForecastComponent,getTaskStatusGroup,getNextTaskStatusMark,getPausedTaskMarks,Component,Platform,FuzzySuggestModal,FluentLayoutManager,TaskGeniusIconManager,calendarWeekNumber,projectFolderContainer,getStatusIcon,ProjectFileManager,ProjectEditModal,ProjectCreateModal,openPeriodNote,attachDateTimePicker,QuickCaptureModal,getStatusText,DataflowOrchestrator,TaskPlanner,GanttComponent,TaskDetailsModal,TaskMetadataEditor,KanbanComponent,QuadrantComponent,QUADRANT_DEFINITIONS,TableView,TableRenderer,FluentSidebar,Menu,QuadrantColumnComponent,registerGanttPan,MarkdownStatusSync,TaskRendererComponent,SavedTaskFilterModal,ContentComponent,TopNavigation,FluentDataManager,FluentComponentManager,FluentActionHandlers,CalendarComponent,ViewComponentManager,FluentTaskView,HabitModal,PointsDashboard,snapshotViewSettings,AuthMiddleware,ProjectList,vaultFixture,moment}=await import(pathToFileURL(path.join(directory,'ui.mjs')));
 function environment(){
  const dom=new JSDOM('<body></body>',{url:'https://obsidian.invalid',pretendToBeVisual:true});installObsidianDom(dom.window);
  globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.HTMLElement=dom.window.HTMLElement;globalThis.Window=dom.window.Window;globalThis.Event=dom.window.Event;globalThis.Document=dom.window.Document;
@@ -998,4 +1004,78 @@ test('state icons can be selected from the real Lucide and emoji pickers and per
  const name=[...modal.contentEl.querySelectorAll('.setting-item')].find(row=>row.querySelector('.setting-item-name')?.textContent==='Name').querySelector('input');name.value='State';name.dispatchEvent(new window.Event('input'));
  [...modal.contentEl.querySelectorAll('button')].find(b=>b.textContent==='Create habit').click();await new Promise(resolve=>setImmediate(resolve));assert.equal(created.length,1);assert.deepEqual(created[0].mappingIcons,{'-1':'star','0':'🔥'});assert.deepEqual(Object.keys(created[0].mapping).sort(),['-1','0','1']);
  e.close();
+});
+
+
+test('phone forecast uses short localized dates and keeps cross-year dates explicit', () => {
+ const originalPhone = Platform.isPhone;
+ const component = Object.create(ForecastComponent.prototype);
+ component.currentDate = new Date(2026, 11, 3);
+ try {
+  Platform.isPhone = true;
+  assert.equal(component.formatSectionTitleForDate(new Date(2026,11,4)), 'Tomorrow · Fri, Dec 4');
+  assert.match(component.formatSectionTitleForDate(new Date(2027,0,2)), /2027/);
+  const chinese = formatCompactDate(new Date(2026,11,4), true, component.currentDate, 'zh-cn');
+  assert.match(chinese, /12月4日/);
+  assert.doesNotMatch(chinese, /Friday|December/);
+  Platform.isPhone = false;
+  assert.equal(component.formatSectionTitleForDate(new Date(2026,11,4)), 'Tomorrow, Friday, December 4, 2026');
+ } finally {Platform.isPhone = originalPhone;}
+});
+
+test('phone date metadata retains stored timestamps and explicit times in a host-shaped forecast', () => {
+ const e = environment(), originalPhone = Platform.isPhone;
+ try {
+  Platform.isPhone = true;
+  const frame = document.body.createDiv({cls:'workspace-split mod-root'});
+  const leaf = frame.createDiv({cls:'workspace-leaf fluent-modern'});
+  const host = leaf.createDiv({cls:'workspace-leaf-content',attr:{'data-type':'fluent-task-genius-view'}});
+  const header = host.createDiv({cls:'view-header'});
+  header.createDiv({cls:'view-header-left'}).createDiv({cls:'view-action',text:'▣'});
+  header.createDiv({cls:'view-header-title-container'}).createDiv({cls:'view-header-title',text:'98 Tasks'});
+  header.createDiv({cls:'view-actions'}).createDiv({cls:'view-action',text:'⋮'});
+  const view = host.createDiv({cls:'view-content task-genius-fluent-view'});
+  const root = view.createDiv({cls:'tg-fluent-container is-mobile'});
+  const layout = root.createDiv({cls:'tg-fluent-layout'});
+  layout.createDiv({cls:'tg-fluent-sidebar-container is-mobile-drawer'});
+  const main = layout.createDiv({cls:'tg-fluent-main-container'});
+  const toolbar = main.createDiv({cls:'tg-fluent-phone-toolbar'});
+  const nav = new TopNavigation(toolbar.createDiv({cls:'tg-fluent-top-nav'}),e.plugin,()=>{},()=>{},()=>{},()=>{},()=>{},[]);
+  const manager = new FluentLayoutManager(e.app,e.plugin,{leaf:{}},root,header,header,()=>98);
+  manager.createSidebarToggle(); manager.setupDrawerOverlay(layout);
+  const content = main.createDiv({cls:'tg-fluent-content-wrapper'}).createDiv({cls:'tg-fluent-content'});
+  const forecast = new ForecastComponent(content,e.app,e.plugin);
+  forecast.currentDate = new Date(2026,11,3);
+  forecast.containerEl = content.createDiv({cls:'forecast-container'});
+  forecast.createRightColumn(forecast.containerEl.createDiv({cls:'forecast-content'}));
+  const dates = Array.from({length:20},(_,i)=>new Date(2026,11,4+i));
+  forecast.allTasks=dates.map((date,i)=>({...task(['四篇翻译','打印准考证','四篇作文','通识课考试'][i%4]),id:'phone-'+i,metadata:{dueDate:date.getTime(),scheduledDate:new Date(2026,11,2,9,35).getTime(),datePrecision:{dueDate:'date',scheduledDate:'datetime'}}}));
+  forecast.dateSections=dates.map((date,i)=>({date,title:forecast.formatSectionTitleForDate(date),tasks:[forecast.allTasks[i]],isExpanded:true}));
+  forecast.renderDateSectionsUI();
+  for(const [index, section] of [...content.querySelectorAll('.section-tasks')].entries()) {
+   const original = forecast.allTasks[index], snapshot = JSON.stringify(original);
+   const row=section.createDiv({cls:'task-item',attr:{'data-task-id':original.id}});
+   row.createEl('input',{cls:'task-status-checkbox',attr:{type:'checkbox','aria-label':original.content}});
+   const container=row.createDiv({cls:'task-item-container'}).createDiv({cls:'task-content-metadata-container single-line-content'});
+   container.createDiv({cls:'task-item-content',text:original.content});
+   const metadata = container.createDiv({cls:'task-item-metadata'});
+   const item=Object.create(TaskListItemComponent.prototype);
+   Object.assign(item,{task:original,settings:e.plugin.settings,plugin:e.plugin,metadataEl:metadata});
+   item.renderDateMetadata('due',original.metadata.dueDate);
+   item.renderDateMetadata('scheduled',original.metadata.scheduledDate);
+   assert.match(metadata.textContent,/09:35/);
+   assert.equal(JSON.stringify(original),snapshot);
+   const tree=Object.create(TaskTreeItemComponent.prototype);
+   Object.assign(tree,{plugin:e.plugin});
+   const treeDates=document.createElement('div');tree.renderDateMetadata(treeDates,'scheduled',original.metadata.scheduledDate);
+   assert.doesNotMatch(treeDates.textContent,/December/);
+  }
+  assert.equal(content.querySelectorAll('.task-item').length,20);
+  if (process.env.TG_LAYOUT_DIR) {
+   const input = toolbar.querySelector('input'),wrapper=document.createElement('div');wrapper.className='search-input-container';input.replaceWith(wrapper);wrapper.append(input);
+   fs.mkdirSync(process.env.TG_LAYOUT_DIR,{recursive:true});
+   fs.writeFileSync(path.join(process.env.TG_LAYOUT_DIR,'phone-forecast.html'),frame.outerHTML);
+  }
+  nav.unload();
+ } finally {Platform.isPhone=originalPhone;e.close();}
 });

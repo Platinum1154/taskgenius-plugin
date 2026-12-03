@@ -41,6 +41,7 @@ export class StubComponent extends Component {
   render(value){this.element.textContent=value;}
   load(){}
   setTasks(){}
+  renderTasks(){}
   updateTasks(){}
   setViewMode(){}
   setIsTreeView(){}
@@ -78,3 +79,4 @@ export class TextComponent {
  setDisabled(value){this.inputEl.disabled=value;return this;}onChange(fn){this.inputEl.addEventListener('input',()=>fn(this.inputEl.value));return this;}
 }
 export class TextAreaComponent extends TextComponent {}
+export const Keymap = {isModEvent: event => !!(event.metaKey || event.ctrlKey)};

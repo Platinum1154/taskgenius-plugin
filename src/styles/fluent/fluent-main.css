@@ -1157,18 +1157,6 @@ button.fluent-new-task-btn:hover {
 	}
 }
 
-/* Let the native header fit its controls, including when modern styling is enabled. */
-.is-phone .workspace-leaf-content[data-type="fluent-task-genius-view"] {
-	--tg-fluent-header-height: auto;
-}
-
-.is-phone .workspace-leaf-content[data-type="fluent-task-genius-view"] > .view-header {
-	height: auto;
-	min-height: 0;
-	flex-shrink: 0;
-	margin-block: 0;
-}
-
 .is-phone .workspace-leaf-content[data-type="fluent-task-genius-view"] > .task-genius-fluent-view {
 	flex: 1 1 0;
 	height: auto;

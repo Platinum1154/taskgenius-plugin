@@ -1,3 +1,4 @@
+import { formatCompactDate } from "@/utils/date/compact-date";
 import {
 	App,
 	Component,
@@ -1173,6 +1174,10 @@ export class ForecastComponent extends Component {
 			prefix = t("Today") + ", ";
 		} else if (dayDiffFromToday === 1) {
 			prefix = t("Tomorrow") + ", ";
+		}
+		if (Platform.isPhone) {
+			const compact = formatCompactDate(date, true, this.currentDate);
+			return prefix ? `${prefix.slice(0, -2)} · ${compact}` : compact;
 		}
 		// else: no prefix for other days
 

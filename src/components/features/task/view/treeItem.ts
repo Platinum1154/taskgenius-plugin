@@ -1,3 +1,4 @@
+import { formatCompactDate } from "@/utils/date/compact-date";
 import { t as settingsText } from "@/translations/helper";
 import {
 	App,
@@ -678,6 +679,10 @@ export class TaskTreeItemComponent extends Component {
 						month: "long",
 						day: "numeric",
 				  });
+		}
+
+		if (Platform.isPhone && !this.plugin.settings?.useRelativeTimeForDate && !(type === "due" && cssClass)) {
+			dateText = formatCompactDate(date);
 		}
 
 		if (cssClass) {
