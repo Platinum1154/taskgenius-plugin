@@ -428,8 +428,11 @@ export class FluentSidebar extends Component {
 			ghostClass: "sortable-ghost",
 			chosenClass: "sortable-chosen",
 			dragClass: "sortable-drag",
-			delay: Platform.isMobile ? 200 : 0,
+			// Leave ordinary swipes to the scroll container. Only a deliberate
+			// long press starts touch sorting; mouse dragging stays immediate.
+			delay: Platform.isMobile ? 450 : 0,
 			delayOnTouchOnly: true,
+			touchStartThreshold: 8,
 			onEnd: (evt) => this.handleReorder(evt),
 		});
 		this.sortables.push(sortable);

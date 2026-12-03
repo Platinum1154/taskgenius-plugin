@@ -813,22 +813,32 @@ button.fluent-new-task-btn:hover {
 /* Mobile-specific sidebar content adjustments */
 .is-mobile .fluent-sidebar {
 	width: 100%;
-	overflow-y: auto;
-	overflow-x: hidden;
+	min-height: 0;
+	overflow: hidden;
 	max-width: 300px;
 }
 
 .is-mobile .fluent-sidebar-header {
+	flex-shrink: 0;
 	padding: 16px;
 	border-bottom: 1px solid var(--background-modifier-border);
 }
 
 /* Ensure all sections are visible on mobile */
 .is-mobile .fluent-sidebar-content {
+	flex: 1 1 0;
+	min-height: 0;
+	max-height: none;
 	overflow-y: auto;
-	max-height: calc(
-		100vh - 150px
-	); /* Account for header and new task button */
+	overflow-x: hidden;
+	touch-action: pan-y pinch-zoom;
+	-webkit-overflow-scrolling: touch;
+}
+
+/* Let swipes over projects scroll the whole drawer, not a nested list. */
+.is-mobile .fluent-sidebar-content .fluent-project-scroll {
+	max-height: none;
+	overflow: visible;
 }
 
 .is-mobile .fluent-sidebar-section {
@@ -854,12 +864,11 @@ button.fluent-new-task-btn:hover {
 }
 
 .is-mobile .fluent-navigation-list {
-	display: flex;
-	justify-content: center;
+	display: block;
 }
 
 .is-mobile span.fluent-navigation-label {
-	display: none;
+	display: block;
 }
 
 /* Touch-friendly sizing */

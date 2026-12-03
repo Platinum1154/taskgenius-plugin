@@ -430,6 +430,34 @@ test('all sidebar views stay visible and drag freely into either region includin
  e.plugin.settings.viewConfiguration.forEach(v=>v.region='bottom');sidebar.render();assert.equal(root.querySelector('[data-region="top"] .fluent-navigation-list').children.length,0);assert.ok(saves>=2);sidebar.destroySortables();e.close();
 });
 
+test('phone sidebar retains named desktop navigation and scrolling does not require entering drag mode',()=>{
+ const e=environment(),previous={isMobile:Platform.isMobile,isPhone:Platform.isPhone};
+ Object.assign(Platform,{isMobile:true,isPhone:true});
+ let sidebar;
+ try {
+  e.plugin.settings.changelog={lastVersion:'9.12.0'};
+  e.plugin.workspaceManager={isSidebarComponentHidden:id=>id==='projects-list',getActiveWorkspace:()=>({id:'test'}),isViewHidden:()=>false};
+  e.plugin.settings.viewConfiguration=[{id:'inbox',name:'Inbox',region:'top'},{id:'time-tracking',name:'Time tracking',region:'bottom'},{id:'hidden',name:'Hidden',visible:false,region:'bottom'}];
+  const selected=[],root=document.body.createDiv({cls:'tg-fluent-sidebar-container is-mobile-drawer'});
+  sidebar=new FluentSidebar(root,e.plugin,id=>selected.push(id),()=>{},true);
+  sidebar.render();
+  assert.ok(root.querySelector('.fluent-sidebar-header'));
+  assert.equal(root.querySelector('.fluent-sidebar-rail'),null);
+  const labels=[...root.querySelectorAll('.fluent-navigation-label')].map(el=>el.textContent);
+  assert.deepEqual(labels,['Inbox','Time tracking']);
+  for(const sortable of sidebar.sortables){
+   assert.ok(sortable.option('delay')>=400,'ordinary touch swipes must not start sorting');
+   assert.equal(sortable.option('delayOnTouchOnly'),true,'mouse sorting stays immediate');
+   assert.ok(sortable.option('touchStartThreshold')>=6,'small finger movement cancels a pending long press');
+  }
+  root.querySelector('[data-view-id="time-tracking"]').click();
+  assert.deepEqual(selected,['time-tracking']);
+  sidebar.setCollapsed(false);
+  assert.deepEqual([...root.querySelectorAll('.fluent-navigation-label')].map(el=>el.textContent),labels);
+  assert.equal(e.plugin.settings.viewConfiguration.find(v=>v.id==='hidden').visible,false);
+ } finally {sidebar?.destroySortables();Object.assign(Platform,previous);e.close();}
+});
+
 test('table resizing saves widths once at release to the correct custom view and restores on reopen',()=>{
  const e=environment();let saves=0;e.plugin.saveSettings=async()=>{saves++;};const config={viewType:'table',visibleColumns:['status','content'],columnWidths:{}};
  e.plugin.settings.viewConfiguration.push({id:'custom-table',specificConfig:structuredClone(config)},{id:'table',specificConfig:structuredClone(config)});
