@@ -3274,6 +3274,18 @@ const translations = {
 	"Duration within selected range": "所选范围内的用时",
 	"Show more records": "显示更多记录",
 	"Recorded periods": "记录条数",
+	"Time calendar": "时间日历",
+	"Time analysis": "用时分析",
+	"Previous period": "上一周期",
+	"Next period": "下一周期",
+	"Choose calendar date": "选择日期",
+	"Scroll to current time": "定位现在",
+	"Resize start time": "调整开始时间",
+	"Resize end time": "调整结束时间",
+	"Recording in progress": "正在计时",
+	"New time entry": "新时间记录",
+	"Time entry actions": "更多操作",
+	"Calendar": "日历",
 };
 
 export default translations;

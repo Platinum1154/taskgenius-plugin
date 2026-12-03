@@ -1,0 +1,53 @@
+.tg-time-calendar { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.tg-time-calendar-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--background-modifier-border); flex-shrink: 0; }
+.tg-time-calendar-nav,.tg-time-calendar-tools { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+.tg-time-calendar-toolbar button { background: transparent; box-shadow: none; border: 0; min-height: 30px; padding: 5px 8px; color: var(--text-muted); }
+.tg-time-calendar-toolbar button:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.tg-time-calendar-toolbar button.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
+.tg-time-calendar-toolbar button svg { width: 16px; height: 16px; }
+.tg-time-calendar-period { position: relative; text-align: center; min-width: 0; flex: 1; font-size: var(--font-ui-small); font-weight: 600; }
+.tg-time-calendar-period input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.tg-time-calendar-scroll { flex: 1; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.tg-time-calendar-frame { --time-gutter: 48px; min-width: 100%; position: relative; }
+.tg-time-calendar.is-week .tg-time-calendar-frame { min-width: 760px; }
+.tg-time-calendar-days,.tg-time-calendar-body { display: grid; grid-template-columns: var(--time-gutter) repeat(var(--time-days),minmax(0,1fr)); }
+.tg-time-calendar-days { position: sticky; top: 0; z-index: 12; background: var(--background-primary); border-bottom: 1px solid var(--background-modifier-border); }
+.tg-time-calendar-zone { font-size: 10px; color: var(--text-faint); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; }
+.tg-time-calendar-days .tg-time-calendar-day-heading { height: 68px; display: flex; flex-direction: column; gap: 2px; justify-content: center; align-items: center; border: 0; border-left: 1px solid var(--background-modifier-border); border-radius: 0; box-shadow: none; background: transparent; color: var(--text-normal); padding: 4px; min-width: 0; }
+.tg-time-calendar-day-heading .tg-time-calendar-weekday { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.tg-time-calendar-day-heading strong { font-size: 18px; line-height: 1.2; }
+.tg-time-calendar-day-heading .tg-time-calendar-total { font-variant-numeric: tabular-nums; font-size: 10px; color: var(--text-faint); }
+.tg-time-calendar-days .tg-time-calendar-day-heading.is-today { background: var(--background-secondary); }
+.tg-time-calendar-day-heading.is-today strong { color: var(--text-accent); }
+.tg-time-calendar-body { height: calc(24 * var(--time-hour-height)); }
+.tg-time-calendar-axis { position: relative; background: var(--background-primary); }
+.tg-time-calendar-axis > span { position: absolute; right: 7px; font-size: 10px; line-height: 16px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.tg-time-calendar-day { position: relative; min-width: 0; height: 100%; border-left: 1px solid var(--background-modifier-border); background: repeating-linear-gradient(to bottom, var(--background-modifier-border) 0px, var(--background-modifier-border) 1px, transparent 1px, transparent var(--time-hour-height)); cursor: crosshair; }
+.tg-time-calendar-day::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .4; background: repeating-linear-gradient(to bottom, transparent 0px, transparent calc(var(--time-hour-height) / 2 - 1px), var(--background-modifier-border) calc(var(--time-hour-height) / 2 - 1px), var(--background-modifier-border) calc(var(--time-hour-height) / 2), transparent calc(var(--time-hour-height) / 2), transparent var(--time-hour-height)); }
+.tg-time-calendar-entry { position: absolute; box-sizing: border-box; z-index: 3; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 5px 7px; border: 1px solid var(--time-block-color); border-left-width: 3px; border-radius: 5px; background: var(--background-secondary); background: color-mix(in srgb,var(--time-block-color) 22%,var(--background-primary)); color: var(--text-normal); overflow: hidden; cursor: grab; user-select: none; }
+.tg-time-calendar-entry:hover,.tg-time-calendar-entry:focus-visible { z-index: 6; filter: brightness(1.1); outline: 1px solid var(--time-block-color); }
+.tg-time-block-type { color: var(--time-block-color); font-size: 10px; line-height: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0; }
+.tg-time-block-description { font-size: var(--font-ui-small); line-height: 1.3; overflow: hidden; overflow-wrap: anywhere; }
+.tg-time-block-period { font-size: 9px; line-height: 12px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+.tg-time-calendar-entry.is-compact .tg-time-block-period { display: none; }
+.tg-time-calendar-entry.is-short { padding-block: 1px; }
+.tg-time-calendar-entry.is-short .tg-time-block-type { display: none; }
+.tg-time-calendar-entry.is-short .tg-time-block-description { font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
+.tg-time-calendar-entry.is-running { border-style: dashed; cursor: pointer; }
+.tg-time-calendar-entry.is-running::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--time-block-color); position: absolute; right: 4px; top: 4px; }
+.tg-time-resize { position: absolute; left: 0; right: 0; height: 7px; cursor: ns-resize; touch-action: none; z-index: 2; }
+.tg-time-resize-start { top: 0; }
+.tg-time-resize-end { bottom: 0; }
+.tg-time-resize::after { content: ""; position: absolute; left: calc(50% - 9px); top: 3px; width: 18px; height: 2px; border-radius: 1px; background: currentColor; opacity: 0; }
+.tg-time-calendar-entry:hover .tg-time-resize::after { opacity: .4; }
+.tg-time-calendar-now { position: absolute; left: 0; right: 0; height: 1px; background: var(--color-red,#e96868); z-index: 8; pointer-events: none; }
+.tg-time-calendar-now > span { width: 6px; height: 6px; position: absolute; left: -3px; top: -2px; border-radius: 50%; background: inherit; }
+.tg-time-drag-preview { position: absolute; left: 3px; right: 3px; border: 1px dashed var(--interactive-accent); background: var(--background-modifier-hover); z-index: 9; pointer-events: none; border-radius: 5px; }
+.tg-time-drag-tooltip { position: fixed; z-index: 1500; padding: 8px 10px; border: 1px solid var(--background-modifier-border); border-radius: 5px; background: var(--background-primary); color: var(--text-normal); box-shadow: var(--shadow-s); max-width: calc(100vw - 16px); pointer-events: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+@media (max-width:600px) {
+	.tg-time-calendar-toolbar { padding: 4px 6px; gap: 4px; }
+	.tg-time-calendar-period { order: -1; flex-basis: 100%; padding: 6px 0; }
+	.tg-time-calendar-toolbar button { min-height: 34px; min-width: 32px; }
+	.tg-time-calendar-frame { --time-gutter: 42px; }
+	.tg-time-calendar-scroll { padding-bottom: var(--view-bottom-spacing,0px); }
+}
