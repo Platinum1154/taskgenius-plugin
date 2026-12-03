@@ -198,9 +198,9 @@ export class FluentLayoutManager extends Component {
 	/**
 	 * Update task count in title
 	 */
-	updateTaskMark(): void {
+	updateTaskMark(title?: string): void {
 		this.titleEl.setText(
-			t("{{num}} Tasks", {
+			title || t("{{num}} Tasks", {
 				interpolation: {
 					num: this.getTaskCount(),
 				},

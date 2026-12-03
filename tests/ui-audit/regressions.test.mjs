@@ -122,7 +122,7 @@ function environment(){
  const tick=()=>{const pending=[...frames.values()];frames.clear();pending.forEach(fn=>fn());};
  globalThis.IntersectionObserver=class{observe(){}unobserve(){}disconnect(){}};
  const f=vaultFixture(),storage=new Map();f.app.loadLocalStorage=k=>storage.get(k);f.app.saveLocalStorage=(k,v)=>storage.set(k,v);
- const plugin={app:f.app,settings:{quickCapture:{targetType:'fixed',targetFile:'Tasks.md',dailyNoteSettings:{folder:'Journal',format:'YYYY-MM-DD'},rememberLastMode:false},preferMetadataFormat:'tasks',taskStatuses:{completed:'x',inProgress:'/',abandoned:'-',planned:'?',notStarted:' ',archived:'a'},viewConfiguration:[{id:'inbox',name:'Inbox'},{id:'projects',name:'Projects'},{id:'calendar',name:'Calendar',specificConfig:{viewType:'calendar',firstDayOfWeek:1}}],defaultViewMode:'list',taskTimer:{enabled:false}},preloadedTasks:[]};
+ const plugin={app:f.app,settings:{quickCapture:{targetType:'fixed',targetFile:'Tasks.md',dailyNoteSettings:{folder:'Journal',format:'YYYY-MM-DD'},rememberLastMode:false},preferMetadataFormat:'tasks',taskStatuses:{completed:'x',inProgress:'/',abandoned:'-',planned:'?',notStarted:' ',archived:'a'},viewConfiguration:[{id:'inbox',name:'Inbox'},{id:'projects',name:'Projects'},{id:'calendar',name:'Calendar',specificConfig:{viewType:'calendar',firstDayOfWeek:1}}],defaultViewMode:'list'},preloadedTasks:[]};
  return{...f,dom,tick,frames,plugin,close:()=>dom.window.close()};
 }
 // The isolated fixture initializes components through addChild/onload, and
@@ -1078,4 +1078,23 @@ test('phone date metadata retains stored timestamps and explicit times in a host
   }
   nav.unload();
  } finally {Platform.isPhone=originalPhone;e.close();}
+});
+
+test('independent time tracking hides task presets and stays usable when the task index fails', () => {
+ const e=environment();
+ try {
+  const root=document.body.createDiv(),nav=new TopNavigation(root,e.plugin,()=>{},()=>{},()=>{},()=>{},()=>{},[]);
+  nav.updateContext('time-tracking');
+  assert.equal(root.querySelector('input').placeholder,'Search time entries');
+  assert.equal(root.querySelector('.tg-quick-filter-button').hidden,true);
+  const manager=new FluentComponentManager(e.app,e.plugin,root,new Component(),{});
+  const time={containerEl:root.createDiv({cls:'independent-time-test'})};
+  time.containerEl.createSpan({text:'Still recording'});
+  manager.timeTrackingComponent=time;manager.currentVisibleComponent=time;
+  manager.renderLoadingState();manager.renderErrorState({originalError:new Error('Index failed')},()=>{});
+  assert.equal(time.containerEl.textContent,'Still recording');
+  assert.equal(root.querySelector('.tg-fluent-error-state'),null);
+  assert.equal(root.querySelector('.tg-fluent-loading'),null);
+  nav.unload();
+ } finally {e.close();}
 });

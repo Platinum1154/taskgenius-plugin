@@ -49,6 +49,7 @@ export class FluentSidebar extends Component {
 		today: { icon: "calendar-days", label: () => t("Today") },
 		upcoming: { icon: "calendar", label: () => t("Upcoming") },
 		flagged: { icon: "flag", label: () => t("Flagged") },
+		"time-tracking": { icon: "timer", label: () => t("Time tracking") },
 		points: { icon: "sparkles", label: () => t("Points and rewards") },
 		projects: { icon: "folder-kanban", label: () => t("Projects") },
 		gantt: { icon: "gantt-chart", label: () => t("Project Gantt") },

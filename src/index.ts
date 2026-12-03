@@ -1,3 +1,5 @@
+import { formatDuration as formatTrackedDuration } from "./time-tracking/model";
+import { TimeTrackingStore } from "./time-tracking/store";
 import { snapshotViewSettings } from "./services/view-settings-signature";
 import { TaskGeniusHabits } from "./integrations/habits/task-genius-host";
 import {
@@ -11,7 +13,6 @@ import {
 	Plugin,
 } from "obsidian";
 import { taskProgressBarExtension } from "./editor-extensions/ui-widgets/progress-bar-widget";
-import { taskTimerExtension } from "./editor-extensions/date-time/task-timer";
 import { updateProgressBarInElement } from "./components/features/read-mode/ReadModeProgressBarWidget";
 import { applyTaskTextMarks } from "./components/features/read-mode/ReadModeTextMark";
 import {
@@ -121,8 +122,6 @@ import {
 	OnboardingView,
 } from "./components/features/onboarding/OnboardingView";
 import { registerTaskGeniusBasesViews } from "@/pages/bases/registerBasesViews";
-import { TaskTimerExporter } from "./services/timer-export-service";
-import { TaskTimerManager } from "./managers/timer-manager";
 import { McpServerManager } from "./mcp/McpServerManager";
 import { createDataflow } from "./dataflow/createDataflow";
 import type { DataflowOrchestrator } from "./dataflow/Orchestrator";
@@ -132,7 +131,7 @@ import {
 	installWorkspaceDragMonitor,
 	registerRestrictedDnDViewTypes,
 } from "./patches/workspace-dnd-patch";
-import { FLUENT_TASK_VIEW } from "./pages/FluentTaskView";
+import { FLUENT_TASK_VIEW, FluentTaskView } from "./pages/FluentTaskView";
 import {
 	removePriorityAtCursor,
 	setPriorityAtCursor,
@@ -180,10 +179,6 @@ export default class TaskProgressBarPlugin extends Plugin {
 			throw error;
 		}
 	}
-
-	// Task timer manager and exporter
-	taskTimerManager: TaskTimerManager;
-	taskTimerExporter: TaskTimerExporter;
 
 	// ICS manager instance
 	icsManager: IcsManager;
@@ -243,9 +238,31 @@ export default class TaskProgressBarPlugin extends Plugin {
 	private editorExtensionsRegistered = false;
 	private iconsDeferred = false;
 
+	timeTrackingStore: TimeTrackingStore;
+
 	async onload() {
 		console.time("[Task Genius] onload");
 		await this.loadSettings();
+		this.timeTrackingStore = new TimeTrackingStore(this.app, this.settings);
+		this.addChild(this.timeTrackingStore);
+		void this.timeTrackingStore.refresh().catch(error => console.warn("[Time tracking]", error));
+		this.addCommand({ id: "open-time-tracking", name: t("Open time tracking"), callback: () => this.openTimeTracking() });
+		this.addCommand({ id: "stop-time-recording", name: t("Stop and save time recording"), callback: async () => {
+			const active = this.timeTrackingStore.active;
+			if (active) { try { await this.timeTrackingStore.finish(active.id, "stop"); } catch (error) { new Notice(error.message); } }
+		} });
+		const timeStatus = this.addStatusBarItem(); timeStatus.addClass("tg-time-statusbar");
+		timeStatus.setAttribute("aria-label", t("Open time tracking")); timeStatus.setAttribute("role", "button"); timeStatus.tabIndex = 0;
+		const updateTimeStatus = () => {
+			const active = this.timeTrackingStore.active;
+			timeStatus.toggle(!!active);
+			if (active) timeStatus.setText(`${active.status === "paused" ? "\u23f8" : "\u25cf"} ${formatTrackedDuration(active.start ? Date.now() - Date.parse(active.start) : 0, true)} · ${active.type}`);
+		};
+		this.register(this.timeTrackingStore.subscribe(updateTimeStatus));
+		this.registerInterval(window.setInterval(updateTimeStatus, 1000)); updateTimeStatus();
+		this.registerDomEvent(timeStatus, "click", () => { void this.openTimeTracking(); });
+		this.registerDomEvent(timeStatus, "keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); void this.openTimeTracking(); } });
+
 		this.addChild(new MarkdownStatusSync(this));
 
 		// Initialize version manager first
@@ -1414,231 +1431,12 @@ export default class TaskProgressBarPlugin extends Plugin {
 				},
 			});
 		}
-
-		// Task timer export/import commands
-		// Ensure timer manager and exporter are initialized if timer is enabled
-		if (this.settings.taskTimer?.enabled) {
-			if (!this.taskTimerManager) {
-				this.taskTimerManager = new TaskTimerManager(
-					this.settings.taskTimer
-				);
-			}
-			if (!this.taskTimerExporter) {
-				this.taskTimerExporter = new TaskTimerExporter(
-					this.taskTimerManager
-				);
-			}
-		}
-		if (this.settings.taskTimer?.enabled && this.taskTimerExporter) {
-			this.addCommand({
-				id: "export-task-timer-data",
-				name: "Export task timer data",
-				callback: async () => {
-					try {
-						const stats = this.taskTimerExporter.getExportStats();
-						if (stats.activeTimers === 0) {
-							new Notice("No timer data to export");
-							return;
-						}
-
-						const jsonData =
-							this.taskTimerExporter.exportToJSON(true);
-
-						// Create a blob and download link
-						const blob = new Blob([jsonData], {
-							type: "application/json",
-						});
-						const url = URL.createObjectURL(blob);
-						const a = document.createElement("a");
-						a.href = url;
-						a.download = `task-timer-data-${
-							new Date().toISOString().split("T")[0]
-						}.json`;
-						document.body.appendChild(a);
-						a.click();
-						document.body.removeChild(a);
-						URL.revokeObjectURL(url);
-
-						new Notice(
-							`Exported ${stats.activeTimers} timer records`
-						);
-					} catch (error) {
-						console.error("Error exporting timer data:", error);
-						new Notice("Failed to export timer data");
-					}
-				},
-			});
-
-			this.addCommand({
-				id: "import-task-timer-data",
-				name: "Import task timer data",
-				callback: async () => {
-					try {
-						// Create file input for JSON import
-						const input = document.createElement("input");
-						input.type = "file";
-						input.accept = ".json";
-
-						input.onchange = async (e) => {
-							const file = (e.target as HTMLInputElement)
-								.files?.[0];
-							if (!file) return;
-
-							try {
-								const text = await file.text();
-								const success =
-									this.taskTimerExporter.importFromJSON(text);
-
-								if (success) {
-									new Notice(
-										"Timer data imported successfully"
-									);
-								} else {
-									new Notice(
-										"Failed to import timer data - invalid format"
-									);
-								}
-							} catch (error) {
-								console.error(
-									"Error importing timer data:",
-									error
-								);
-								new Notice("Failed to import timer data");
-							}
-						};
-
-						input.click();
-					} catch (error) {
-						console.error("Error setting up import:", error);
-						new Notice("Failed to set up import");
-					}
-				},
-			});
-
-			this.addCommand({
-				id: "export-task-timer-yaml",
-				name: "Export task timer data (YAML)",
-				callback: async () => {
-					try {
-						const stats = this.taskTimerExporter.getExportStats();
-						if (stats.activeTimers === 0) {
-							new Notice("No timer data to export");
-							return;
-						}
-
-						const yamlData =
-							this.taskTimerExporter.exportToYAML(true);
-
-						// Create a blob and download link
-						const blob = new Blob([yamlData], {
-							type: "text/yaml",
-						});
-						const url = URL.createObjectURL(blob);
-						const a = document.createElement("a");
-						a.href = url;
-						a.download = `task-timer-data-${
-							new Date().toISOString().split("T")[0]
-						}.yaml`;
-						document.body.appendChild(a);
-						a.click();
-						document.body.removeChild(a);
-						URL.revokeObjectURL(url);
-
-						new Notice(
-							`Exported ${stats.activeTimers} timer records to YAML`
-						);
-					} catch (error) {
-						console.error(
-							"Error exporting timer data to YAML:",
-							error
-						);
-						new Notice("Failed to export timer data to YAML");
-					}
-				},
-			});
-
-			this.addCommand({
-				id: "backup-task-timer-data",
-				name: "Create task timer backup",
-				callback: async () => {
-					try {
-						const backupData =
-							this.taskTimerExporter.createBackup();
-
-						// Create a blob and download link
-						const blob = new Blob([backupData], {
-							type: "application/json",
-						});
-						const url = URL.createObjectURL(blob);
-						const a = document.createElement("a");
-						a.href = url;
-						a.download = `task-timer-backup-${new Date()
-							.toISOString()
-							.replace(/[:.]/g, "-")}.json`;
-						document.body.appendChild(a);
-						a.click();
-						document.body.removeChild(a);
-						URL.revokeObjectURL(url);
-
-						new Notice("Task timer backup created");
-					} catch (error) {
-						console.error("Error creating timer backup:", error);
-						new Notice("Failed to create timer backup");
-					}
-				},
-			});
-
-			this.addCommand({
-				id: "show-task-timer-stats",
-				name: "Show task timer statistics",
-				callback: () => {
-					try {
-						const stats = this.taskTimerExporter.getExportStats();
-
-						let message = `Task Timer Statistics:\n`;
-						message += `Active timers: ${stats.activeTimers}\n`;
-						message += `Total duration: ${Math.round(
-							stats.totalDuration / 60000
-						)} minutes\n`;
-
-						if (stats.oldestTimer) {
-							message += `Oldest timer: ${stats.oldestTimer}\n`;
-						}
-						if (stats.newestTimer) {
-							message += `Newest timer: ${stats.newestTimer}`;
-						}
-
-						new Notice(message, 10000);
-					} catch (error) {
-						console.error("Error getting timer stats:", error);
-						new Notice("Failed to get timer statistics");
-					}
-				},
-			});
-		}
 	}
 
 	registerEditorExt() {
 		this.registerEditorExtension([
 			taskProgressBarExtension(this.app, this),
 		]);
-
-		// Add task timer extension
-		if (this.settings.taskTimer?.enabled) {
-			// Initialize task timer manager and exporter
-			if (!this.taskTimerManager) {
-				this.taskTimerManager = new TaskTimerManager(
-					this.settings.taskTimer
-				);
-			}
-			if (!this.taskTimerExporter) {
-				this.taskTimerExporter = new TaskTimerExporter(
-					this.taskTimerManager
-				);
-			}
-
-			this.registerEditorExtension([taskTimerExtension(this)]);
-		}
 
 		this.settings.taskGutter.enableTaskGutter &&
 			this.registerEditorExtension([taskGutterExtension(this.app, this)]);
@@ -2039,6 +1837,14 @@ export default class TaskProgressBarPlugin extends Plugin {
 	// Helper method to set priority at cursor position
 
 	private isActivatingView = false;
+
+	async openTimeTracking(): Promise<void> {
+		const workspace = this.app.workspace;
+		const leaf = workspace.getLeavesOfType(FLUENT_TASK_VIEW)[0] || workspace.getLeaf("tab");
+		if (!(leaf.view instanceof FluentTaskView)) await leaf.setViewState({ type: FLUENT_TASK_VIEW, active: true });
+		if (leaf.view instanceof FluentTaskView) leaf.view.navigateToView("time-tracking");
+		await workspace.revealLeaf(leaf);
+	}
 
 	async activateTaskView() {
 		// Prevent multiple simultaneous activations

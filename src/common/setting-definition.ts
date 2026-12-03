@@ -431,7 +431,6 @@ export interface QuickCaptureSettings {
 		writeContentTagsToFrontmatter?: boolean; // When true, write #tags from content into frontmatter.tags (merged, deduped)
 	};
 	// Timer integration settings
-	autoStartTimer?: boolean; // Whether to auto-start timer when creating task (default false)
 }
 
 /** Define the structure for task gutter settings */
@@ -726,21 +725,6 @@ export interface TimelineSidebarSettings {
 	quickInputShowQuickActions: boolean;
 }
 
-/** Task Timer Metadata Detection Settings */
-export interface TaskTimerMetadataDetection {
-	frontmatter: string;
-	folders: string[];
-	tags: string[];
-}
-
-/** Task Timer Settings */
-export interface TaskTimerSettings {
-	enabled: boolean;
-	metadataDetection: TaskTimerMetadataDetection;
-	timeFormat: string;
-	blockRefPrefix: string;
-}
-
 /** OnCompletion Settings */
 export interface OnCompletionSettings {
 	/** Whether onCompletion functionality is enabled */
@@ -982,8 +966,8 @@ export interface TaskProgressBarSettings {
 	// Time Parsing Settings
 	timeParsing: EnhancedTimeParsingConfig;
 
-	// Task Timer Settings
-	taskTimer: TaskTimerSettings;
+	// Independent time tracking
+	timeTracking?: { dataFile: string };
 
 	// MCP Integration Settings
 	mcpIntegration?: McpServerConfig;
@@ -1211,7 +1195,6 @@ export const DEFAULT_SETTINGS: TaskProgressBarSettings = {
 			writeContentTagsToFrontmatter: false,
 		},
 		// Timer integration
-		autoStartTimer: false,
 	},
 
 	// Workflow Defaults
@@ -1507,6 +1490,7 @@ export const DEFAULT_SETTINGS: TaskProgressBarSettings = {
 				useMarkdownRenderer: true,
 			} as GanttSpecificConfig,
 		},
+		{ id: "time-tracking", name: t("Time tracking"), icon: "timer", type: "default", visible: true, hideCompletedAndAbandonedTasks: false, filterRules: {}, filterBlanks: false, region: "bottom" },
 		{
 			id: "habit",
 			name: t("Habit"),
@@ -1813,17 +1797,7 @@ export const DEFAULT_SETTINGS: TaskProgressBarSettings = {
 		},
 	},
 
-	// Task Timer Defaults
-	taskTimer: {
-		enabled: false,
-		metadataDetection: {
-			frontmatter: "task-timer",
-			folders: [],
-			tags: ["timer", "tracked"],
-		},
-		timeFormat: "{h}hrs {m}mins",
-		blockRefPrefix: "timer",
-	},
+	timeTracking: { dataFile: "99_System/01_Data/Time tracking.md" },
 
 	// Custom Date Format Defaults
 	enableCustomDateFormats: false,

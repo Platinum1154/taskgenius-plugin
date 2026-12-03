@@ -1,0 +1,89 @@
+.tg-time-page { padding: 20px; min-width: 0; width: 100%; box-sizing: border-box; overflow-y: auto; height: 100%; }
+.tg-time-page :is(h2,h3,h4,p) { margin: 0; }
+.tg-time-page-title { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.tg-time-page-title h2 { font-size: 1.4em; }
+.tg-time-page-title > div { flex: 1; min-width: 0; }
+.tg-time-page-title > button { flex-shrink: 0; }
+.tg-time-page-title p { color: var(--text-muted); font-size: var(--font-ui-small); margin-top: 6px; }
+.tg-time-page button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.tg-time-page button svg { width: 16px; height: 16px; }
+.tg-time-timer { display: flex; align-items: center; gap: 20px; background: var(--background-secondary); border: 1px solid var(--background-modifier-border); border-radius: 12px; padding: 18px; }
+.tg-time-timer-fields { display: grid; grid-template-columns: minmax(120px,1fr) minmax(100px,180px); gap: 12px; flex: 1; min-width: 0; }
+.tg-time-timer-fields input { width: 100%; min-width: 0; height: 40px; box-sizing: border-box; }
+.tg-time-timer-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.tg-time-clock { font-size: 1.8em; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.03em; min-width: 8ch; text-align: right; }
+.tg-time-start { min-height: 40px; }
+.is-recording .tg-time-clock { color: var(--text-accent); }
+.tg-time-stop { color: var(--text-error); }
+.tg-time-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); padding: 8px 2px 18px; }
+.tg-time-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.tg-time-filters :is(input,select) { min-width: 0; max-width: 100%; }
+.tg-time-custom-range { display: flex; gap: 6px; }
+.tg-time-custom-range input { width: 140px; }
+.tg-time-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.tg-time-summary > div { padding: 16px; border: 1px solid var(--background-modifier-border); border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
+.tg-time-summary span { color: var(--text-muted); font-size: var(--font-ui-small); }
+.tg-time-summary strong { font-size: 1.6em; font-variant-numeric: tabular-nums; }
+.tg-time-charts { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 16px; margin: 16px 0 24px; }
+.tg-time-chart { border: 1px solid var(--background-modifier-border); border-radius: 10px; padding: 16px; min-width: 0; }
+.tg-time-chart h3 { font-size: var(--font-ui-medium); margin-bottom: 16px; }
+.tg-time-type-summary { margin: 12px 0; }
+.tg-time-type-summary > div:first-child { display: flex; justify-content: space-between; gap: 12px; font-size: var(--font-ui-small); }
+.tg-time-type-summary span:first-child { overflow-wrap: anywhere; min-width: 0; }
+.tg-time-type-summary span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tg-time-bar-track { height: 6px; background: var(--background-modifier-hover); border-radius: 4px; margin-top: 7px; overflow: hidden; }
+.tg-time-bar { height: 100%; border-radius: inherit; }
+.tg-time-histogram { display: flex; align-items: end; gap: 12px; overflow-x: auto; min-height: 155px; padding-block: 4px; }
+.tg-time-day { display: flex; flex-direction: column; align-items: center; flex: 1 0 44px; gap: 6px; font-size: var(--font-ui-smaller); }
+.tg-time-day-track { height: 90px; width: 26px; display: flex; align-items: end; }
+.tg-time-day-bar { background: var(--interactive-accent); border-radius: 4px 4px 0 0; width: 100%; min-height: 2px; }
+.tg-time-day-total { font-variant-numeric: tabular-nums; }
+.tg-time-records-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.tg-time-records-title span { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.tg-time-day-heading { padding: 18px 0 8px; color: var(--text-muted); font-size: var(--font-ui-small); }
+.tg-time-entry { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 16px; padding: 12px; border-bottom: 1px solid var(--background-modifier-border); border-inline-start: 3px solid var(--time-type-color); }
+.tg-time-entry-text { min-width: 0; }
+.tg-time-entry-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tg-time-entry-type { display: inline-block; max-width: 100%; overflow-wrap: anywhere; margin-top: 6px; color: var(--time-type-color); font-size: var(--font-ui-small); }
+.tg-time-entry-period { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-variant-numeric: tabular-nums; font-size: var(--font-ui-small); }
+.tg-time-entry-period > span { color: var(--text-muted); }
+.tg-time-entry-actions { display: flex; gap: 2px; }
+.tg-time-entry-actions button { width: 30px; height: 30px; padding: 6px; background: transparent; box-shadow: none; }
+.tg-time-entry-actions button > span:last-child { display: none; }
+.tg-time-empty { padding: 18px 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+.tg-time-error { color: var(--text-error); border-radius: 6px; padding: 10px; background: var(--background-modifier-error); margin-bottom: 12px; }
+.tg-time-error button { margin-inline-start: 12px; }
+.tg-time-entry-modal { width: min(680px,94vw); }
+.tg-time-entry-form label { display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: var(--font-ui-small); }
+.tg-time-entry-form { display: flex; flex-direction: column; gap: 18px; }
+.tg-time-entry-form :is(input,textarea) { width: 100%; min-width: 0; box-sizing: border-box; font-size: var(--font-ui-medium); }
+.tg-time-entry-dates { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.tg-time-entry-warning,.tg-time-entry-preview { color: var(--text-muted); font-size: var(--font-ui-small); }
+.tg-time-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.tg-time-statusbar { cursor: pointer; font-variant-numeric: tabular-nums; max-width: min(40vw,320px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1000px) {
+	.tg-time-timer { align-items: stretch; flex-direction: column; gap: 12px; }
+	.tg-time-timer-controls { justify-content: flex-end; }
+}
+@media (max-width: 600px) {
+	.tg-time-page { padding: 12px; padding-bottom: max(16px,var(--view-bottom-spacing,0px)); }
+	.tg-time-page-title { align-items: flex-start; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+	.tg-time-page-title h2 { font-size: 1.15em; }
+	.tg-time-page-title p { display: none; }
+	.tg-time-timer { padding: 12px; }
+	.tg-time-timer-fields { grid-template-columns: minmax(0,1fr); gap: 8px; }
+	.tg-time-timer-fields input { font-size: 16px; }
+	.tg-time-timer-controls { flex-wrap: wrap; justify-content: flex-start; }
+	.tg-time-clock { margin-inline-end: auto; font-size: 1.5em; }
+	.tg-time-summary { gap: 6px; }
+	.tg-time-summary > div { padding: 10px; }
+	.tg-time-summary strong { font-size: 1.2em; }
+	.tg-time-summary span { font-size: var(--font-ui-smaller); }
+	.tg-time-charts { grid-template-columns: minmax(0,1fr); gap: 10px; }
+	.tg-time-entry { grid-template-columns: minmax(0,1fr) auto; gap: 8px; padding: 10px 8px; }
+	.tg-time-entry-actions { grid-column: 1/-1; justify-content: flex-end; }
+	.tg-time-entry-actions button { width: 36px; height: 36px; }
+	.tg-time-custom-range { width: 100%; }
+	.tg-time-custom-range input { flex: 1; width: 0; }
+	.tg-time-entry-dates { grid-template-columns: minmax(0,1fr); gap: 12px; }
+}

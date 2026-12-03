@@ -51,6 +51,14 @@ export function migrateToMultiCycle(settings: TaskProgressBarSettings): void {
  * @param settings - The plugin settings object
  */
 export function migrateSettings(settings: TaskProgressBarSettings): void {
+	// Retire task-coupled timer preferences without touching old local timer records.
+	delete (settings as unknown as Record<string, unknown>).taskTimer;
+	if (settings.quickCapture) delete (settings.quickCapture as unknown as Record<string, unknown>).autoStartTimer;
+	settings.timeTracking ||= { dataFile: "99_System/01_Data/Time tracking.md" };
+	if (settings.viewConfiguration && !settings.viewConfiguration.some(view => view.id === "time-tracking")) {
+		settings.viewConfiguration.push({ id: "time-tracking", name: t("Time tracking"), icon: "timer", type: "default", visible: true, hideCompletedAndAbandonedTasks: false, filterRules: {}, filterBlanks: false, region: "bottom" });
+	}
+
 	// Run multi-cycle migration
 	migrateToMultiCycle(settings);
 

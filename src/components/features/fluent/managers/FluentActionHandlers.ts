@@ -23,7 +23,6 @@ import {
 	getNextStatusPrimary,
 	getAllStatusMarks,
 } from "@/utils/status-cycle-resolver";
-import { TaskTimerManager } from "@/managers/timer-manager";
 
 /**
  * FluentActionHandlers - Handles all user actions and task operations
@@ -345,9 +344,6 @@ export class FluentActionHandlers extends Component {
 		this.addPriorityMenuItems(menu, task);
 		this.addDateMenuItems(menu, task);
 
-		// Timer menu items
-		this.addTimerMenuItems(menu, task);
-
 		menu.addSeparator();
 		menu.addItem((item) => {
 			item.setTitle(t("Set Project"));
@@ -544,155 +540,6 @@ export class FluentActionHandlers extends Component {
 				error
 			);
 			new Notice(t("Failed to postpone date"));
-		}
-	}
-
-	/**
-	 * Add timer-related menu items
-	 */
-	private addTimerMenuItems(menu: Menu, task: Task): void {
-		// Only show timer options if timer feature is enabled
-		if (!this.plugin.settings.taskTimer?.enabled) {
-			return;
-		}
-
-		menu.addSeparator();
-
-		const timerManager = new TaskTimerManager(
-			this.plugin.settings.taskTimer
-		);
-
-		// Check if task has an existing block ID and active timer
-		const blockId = task.metadata?.id;
-		const existingTimer = blockId
-			? timerManager.getTimerByFileAndBlock(task.filePath, blockId)
-			: null;
-
-		if (existingTimer && existingTimer.status === "running") {
-			// Timer is running - show pause and stop options
-			menu.addItem((item) => {
-				item.setTitle(t("Pause Timer"));
-				item.setIcon("pause");
-				item.onClick(() => {
-					const taskId = `taskTimer_${task.filePath}#${blockId}`;
-					timerManager.pauseTimer(taskId);
-					new Notice(t("Timer paused"));
-				});
-			});
-
-			menu.addItem((item) => {
-				item.setTitle(t("Stop Timer"));
-				item.setIcon("square");
-				item.onClick(async () => {
-					const taskId = `taskTimer_${task.filePath}#${blockId}`;
-					const duration = timerManager.completeTimer(taskId);
-					new Notice(t("Timer stopped") + `: ${duration}`);
-				});
-			});
-		} else if (existingTimer && existingTimer.status === "paused") {
-			// Timer is paused - show resume and stop options
-			menu.addItem((item) => {
-				item.setTitle(t("Resume Timer"));
-				item.setIcon("play");
-				item.onClick(() => {
-					const taskId = `taskTimer_${task.filePath}#${blockId}`;
-					timerManager.resumeTimer(taskId);
-					new Notice(t("Timer resumed"));
-				});
-			});
-
-			menu.addItem((item) => {
-				item.setTitle(t("Stop Timer"));
-				item.setIcon("square");
-				item.onClick(async () => {
-					const taskId = `taskTimer_${task.filePath}#${blockId}`;
-					const duration = timerManager.completeTimer(taskId);
-					new Notice(t("Timer stopped") + `: ${duration}`);
-				});
-			});
-		} else {
-			// No active timer - show start option
-			menu.addItem((item) => {
-				item.setTitle(t("Start Timer"));
-				item.setIcon("timer");
-				item.onClick(async () => {
-					await this.startTimerForTask(task);
-				});
-			});
-		}
-	}
-
-	/**
-	 * Start a timer for a task
-	 * If the task doesn't have a block ID, generate one and update the task
-	 */
-	private async startTimerForTask(task: Task): Promise<void> {
-		try {
-			const timerManager = new TaskTimerManager(
-				this.plugin.settings.taskTimer
-			);
-
-			let blockId = task.metadata?.id;
-
-			// If task doesn't have a block ID, generate one and save it
-			if (!blockId) {
-				blockId = timerManager.generateBlockId();
-
-				// Update task with the new block ID
-				const updatedTask: Task = {
-					...task,
-					metadata: {
-						...task.metadata,
-						id: blockId,
-					},
-				};
-
-				// Save the block ID to the task
-				await this.handleTaskUpdate(
-					task,
-					updatedTask,
-					t("Block ID added")
-				);
-
-				// Update local reference
-				task = updatedTask;
-			}
-
-			// Change task status to In Progress if not already
-			const inProgressMarks = (
-				this.plugin.settings.taskStatuses.inProgress || ">|/"
-			).split("|");
-			const completedMarks = (
-				this.plugin.settings.taskStatuses.completed || "x|X"
-			).split("|");
-
-			// Only change status if not completed and not already in progress
-			if (
-				!task.completed &&
-				!inProgressMarks.includes(task.status || " ")
-			) {
-				const inProgressMark = inProgressMarks[0] || "/";
-				const statusUpdatedTask: Task = {
-					...task,
-					status: inProgressMark,
-				};
-
-				await this.handleTaskUpdate(
-					task,
-					statusUpdatedTask,
-					t("Task status updated")
-				);
-			}
-
-			// Start the timer
-			timerManager.startTimer(task.filePath, blockId);
-			new Notice(t("Timer started"));
-		} catch (error) {
-			console.error(
-				"[FluentActionHandlers] Failed to start timer:",
-				error
-			);
-			new Notice(t("Failed to start timer"));
 		}
 	}
 

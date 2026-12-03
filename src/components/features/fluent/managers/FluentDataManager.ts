@@ -7,7 +7,6 @@ import { RootFilterState } from "@/components/features/task/filter/ViewTaskFilte
 import { isDataflowEnabled } from "@/dataflow/createDataflow";
 import { Events, on } from "@/dataflow/events/Events";
 import { sortTasks } from "@/commands/sortTaskCommands";
-import { TaskTimerManager } from "@/managers/timer-manager";
 import { PresetTaskFilter } from "@/common/setting-definition";
 import { evaluateFilterNode, parseAdvancedFilterQuery } from "@/utils/task/filter-compatibility";
 import { buildProjectPlan } from "@/managers/project-plan";
@@ -318,7 +317,7 @@ export class FluentDataManager extends Component {
 			(value ?? "").trim().toLowerCase();
 
 		// Working-on View Special Filter
-		// Shows tasks that are: 1) In Progress status OR 2) Have an active timer
+		// Shows tasks that are: In Progress status
 		if (viewId === "working-on") {
 			result = this.applyWorkingOnFilter(result);
 		}
@@ -415,7 +414,7 @@ export class FluentDataManager extends Component {
 
 	/**
 	 * Apply Working-on view filter
-	 * Shows tasks that are: 1) In Progress status OR 2) Have an active timer (running or paused)
+	 * Shows tasks that are: In Progress status
 	 * @param tasks - Tasks to filter
 	 * @returns Filtered tasks for Working-on view
 	 */
@@ -432,22 +431,6 @@ export class FluentDataManager extends Component {
 
 		console.log(`[FluentData] In-progress marks: ${inProgressMarks.join(", ")}`);
 
-		// Get timer manager instance if timer feature is enabled
-		let timerManager: TaskTimerManager | null = null;
-		let activeTimerBlockIds: Set<string> = new Set();
-
-		if (this.plugin.settings.taskTimer?.enabled) {
-			timerManager = new TaskTimerManager(this.plugin.settings.taskTimer);
-
-			// Get all active timers and build a set of block IDs
-			const activeTimers = timerManager.getAllActiveTimers();
-			console.log(`[FluentData] Active timers count: ${activeTimers.length}`);
-			for (const timer of activeTimers) {
-				if (timer.status === "running" || timer.status === "paused") {
-					activeTimerBlockIds.add(timer.blockId);
-				}
-			}
-		}
 
 		const result = tasks.filter((task) => {
 			// Skip completed tasks
@@ -457,12 +440,6 @@ export class FluentDataManager extends Component {
 			const taskStatus = task.status || " ";
 			const isInProgress = inProgressMarks.includes(taskStatus);
 			if (isInProgress) return true;
-
-			// Condition 2: Task has an active timer
-			const blockId = task.metadata?.id;
-			if (blockId && activeTimerBlockIds.has(blockId)) {
-				return true;
-			}
 
 			return false;
 		});
