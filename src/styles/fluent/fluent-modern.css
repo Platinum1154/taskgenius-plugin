@@ -176,3 +176,25 @@
 		background: var(--modern-background-secondary);
 	}
 }
+
+/* Preserve Obsidian's phone header geometry. Floating navigation reserves its
+   own top spacing on view-content; a relative header would reserve it twice. */
+body.is-phone .workspace-leaf-content[data-type="fluent-task-genius-view"] > .view-header {
+ position: var(--view-header-position);
+ height: auto;
+ min-height: 0;
+ flex-shrink: 0;
+ padding: var(--view-header-top-offset) var(--size-4-3) 0;
+ margin: 0;
+ border-radius: 0;
+ width: 100%;
+}
+body.is-phone:is(.is-floating-nav, .auto-full-screen) .workspace-leaf-content[data-type="fluent-task-genius-view"] > .view-header {
+ top: 0;
+ margin-top: var(--view-header-top-offset);
+ padding-top: 0;
+}
+body.is-phone .tg-fluent-layout { padding-block: 0; }
+body.is-phone .tg-fluent-main-container { min-width: 0; gap: 4px; }
+body.is-phone .tg-fluent-container { min-height: 0; }
+body.is-phone .tg-fluent-content { min-height: 0; }

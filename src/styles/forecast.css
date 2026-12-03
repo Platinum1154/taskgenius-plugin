@@ -373,3 +373,19 @@
 	z-index: 5;
 	transition: opacity 0.3s ease-in-out;
 }
+
+/* Compact phone forecast: the drawer must not reserve a desktop column. */
+.is-phone .forecast-container,
+.is-phone .forecast-content,
+.is-phone .forecast-right-column { min-width: 0; min-height: 0; }
+.is-phone .forecast-right-column { width: 100%; }
+.is-phone .forecast-left-column { min-width: 0; max-width: 100%; }
+.is-phone .forecast-header { padding: 8px 10px; gap: 8px; flex-shrink: 0; }
+.is-phone .forecast-title-container { min-width: 0; }
+.is-phone .forecast-title { font-size: var(--font-ui-medium); line-height: 1.3; }
+.is-phone .forecast-count { font-size: var(--font-ui-smaller); margin-top: 2px; }
+.is-phone .forecast-header .view-toggle-btn { min-width: 40px; min-height: 40px; display: flex; align-items: center; justify-content: center; }
+.is-phone .date-section-header { min-height: 40px; padding: 8px 10px; gap: 6px; }
+.is-phone .date-section-header .section-title { min-width: 0; font-size: var(--font-ui-small); line-height: 1.4; overflow-wrap: anywhere; }
+.is-phone .date-section-header .section-count { flex-shrink: 0; }
+.is-phone .forecast-task-list { min-height: 0; padding-bottom: max(12px, var(--view-bottom-spacing, 0px)); scroll-padding-bottom: var(--view-bottom-spacing, 0px); }

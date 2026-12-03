@@ -374,3 +374,11 @@
 	display: block;
 	width: min(50%, 200px);
 }
+
+/* Metadata wraps inside the phone row instead of clipping whole date chips. */
+.is-phone .task-genius-fluent-view .task-item { padding: 8px 10px; gap: 8px; }
+.is-phone .task-genius-fluent-view .task-item-container,
+.is-phone .task-genius-fluent-view .task-content-metadata-container { min-width: 0; flex: 1; }
+.is-phone .task-genius-fluent-view .task-content-metadata-container.single-line-content { flex-direction: column; align-items: stretch; }
+.is-phone .task-genius-fluent-view .task-item-metadata { min-width: 0; max-width: 100%; flex-wrap: wrap; gap: 4px; white-space: normal; }
+.is-phone .task-genius-fluent-view .task-item-metadata .task-date { max-width: 100%; font-size: var(--font-ui-smaller); white-space: normal; overflow-wrap: anywhere; }

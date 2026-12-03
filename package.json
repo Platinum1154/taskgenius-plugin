@@ -1,6 +1,6 @@
 {
 	"name": "task-genius",
-	"version": "9.13.17",
+	"version": "9.13.18",
 	"description": "Comprehensive task management plugin for Obsidian with progress bars, task status cycling, and advanced task tracking features.",
 	"main": "main.js",
 	"scripts": {
