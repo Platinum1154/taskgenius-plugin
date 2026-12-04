@@ -1,5 +1,5 @@
 import { App, Component, normalizePath, parseYaml, stringifyYaml, TFile } from "obsidian";
-import { ActiveTimeEntry, DEFAULT_TIME_FILE, emptyTimeState, newTimeId, readTimeState, TIME_TRACKING_KEY, TimeEntry, TimeTrackingState, validateTimeEntry } from "./model";
+import { ActiveTimeEntry, categoryPath, DEFAULT_TIME_FILE, emptyTimeState, newTimeId, readTimeState, TIME_TRACKING_KEY, TimeCategory, TimeEntry, TimeTrackingState, validateCategories, validateTimeEntry } from "./model";
 
 type Settings = { timeTracking?: { dataFile?: string } };
 const sameEntry = (a: TimeEntry, b: TimeEntry) => ["id", "start", "end", "type", "description"].every(key => a[key as keyof TimeEntry] === b[key as keyof TimeEntry]);
@@ -112,11 +112,11 @@ export class TimeTrackingStore extends Component {
 		});
 	}
 
-	start(type: string, description: string, now = Date.now()): Promise<void> {
+	start(type: string, description: string, now = Date.now(), requireExistingCategory = false): Promise<void> {
 		return this.mutate(state => {
 			if (state.active) throw new Error("Stop the current timer first");
-			if (!type.trim()) throw new Error("Choose a type");
-			if (!state.types.includes(type.trim())) state.types.push(type.trim());
+			if (requireExistingCategory && type && !state.types.includes(type.trim())) throw new Error("Choose an existing destination category");
+			if (type.trim() && !state.types.includes(type.trim())) state.types.push(type.trim());
 			state.active = { id: newTimeId(), start: new Date(now).toISOString(), status: "running", type: type.trim(), description: description.trim() };
 		});
 	}
@@ -127,10 +127,10 @@ export class TimeTrackingStore extends Component {
 			const active = state.active;
 			if (!active || active.id !== id) throw new Error("The timer changed. Please try again");
 			if (fields) {
-				if (!fields.type.trim()) throw new Error("Choose a type");
+				if (fields.type.trim() && !state.types.includes(fields.type.trim())) throw new Error("Choose an existing destination category");
 				active.type = fields.type.trim(); active.description = fields.description.trim();
 			}
-			if (!state.types.includes(active.type)) state.types.push(active.type);
+			if (active.type && !state.types.includes(active.type)) state.types.push(active.type);
 			if (active.status === "running") {
 				const entry: TimeEntry = { id: active.id, start: active.start!, end: new Date(now).toISOString(), type: active.type, description: active.description };
 				validateTimeEntry(entry); state.entries.push(entry);
@@ -147,14 +147,15 @@ export class TimeTrackingStore extends Component {
 	updateActive(id: string, fields: { type: string; description: string }): Promise<void> {
 		return this.mutate(state => {
 			if (!state.active || state.active.id !== id) throw new Error("The timer changed. Please try again");
-			if (!fields.type.trim()) throw new Error("Choose a type");
+			if (fields.type.trim() && !state.types.includes(fields.type.trim())) throw new Error("Choose an existing destination category");
 			Object.assign(state.active, { type: fields.type.trim(), description: fields.description.trim() });
-			if (!state.types.includes(fields.type.trim())) state.types.push(fields.type.trim());
+			if (fields.type.trim() && !state.types.includes(fields.type.trim())) state.types.push(fields.type.trim());
 		});
 	}
-	saveEntry(entry: TimeEntry, expected?: TimeEntry): Promise<void> {
+	saveEntry(entry: TimeEntry, expected?: TimeEntry, requireExistingCategory = false): Promise<void> {
 		validateTimeEntry(entry);
 		return this.mutate(state => {
+			if (requireExistingCategory && entry.type && !state.types.includes(entry.type)) throw new Error("Choose an existing destination category");
 			const index = state.entries.findIndex(row => row.id === entry.id);
 			if (expected) {
 				if (index < 0 || !sameEntry(state.entries[index], expected)) throw new Error("The record changed. Reopen it before editing");
@@ -163,7 +164,7 @@ export class TimeTrackingStore extends Component {
 				if (index >= 0 || state.active?.id === entry.id) throw new Error("Duplicate time entry ID");
 				state.entries.push({ ...entry });
 			}
-			if (!state.types.includes(entry.type)) state.types.push(entry.type);
+			if (entry.type && !state.types.includes(entry.type)) state.types.push(entry.type);
 		});
 	}
 	deleteEntry(expected: TimeEntry): Promise<void> {
@@ -171,6 +172,52 @@ export class TimeTrackingStore extends Component {
 			const index = state.entries.findIndex(entry => entry.id === expected.id);
 			if (index < 0 || !sameEntry(state.entries[index], expected)) throw new Error("The record changed. Reopen it before editing");
 			state.entries.splice(index, 1);
+		});
+	}
+
+	private checkCatalog(state: TimeTrackingState, expected: TimeCategory[]): TimeCategory[] {
+		const categories = state.categories || [];
+		if (JSON.stringify(categories) !== JSON.stringify(expected)) throw new Error("Categories changed. Reopen this action");
+		return categories;
+	}
+	saveCategory(category: TimeCategory, expected: TimeCategory[]): Promise<void> {
+		return this.mutate(state => {
+			const previous = this.checkCatalog(state, expected);
+			if (!category.name.trim() || category.name.includes(" / ")) throw new Error("Enter a category name without the hierarchy separator");
+			const next = previous.map(item => ({ ...item }));
+			const index = next.findIndex(item => item.id === category.id);
+			if (index < 0) next.push({ ...category, name: category.name.trim() }); else next[index] = { ...category, name: category.name.trim() };
+			validateCategories(next);
+			const paths = new Map(previous.map(item => [categoryPath(item, previous), categoryPath(next.find(row => row.id === item.id)!, next)]));
+			for (const entry of state.entries) entry.type = paths.get(entry.type) ?? entry.type;
+			if (state.active) state.active.type = paths.get(state.active.type) ?? state.active.type;
+			state.categories = next; state.types = next.map(item => categoryPath(item, next));
+		});
+	}
+	removeCategory(id: string, target: string, expected: TimeCategory[]): Promise<void> {
+		return this.mutate(state => {
+			const previous = this.checkCatalog(state, expected);
+			if (!previous.some(item => item.id === id)) throw new Error("Categories changed. Reopen this action");
+			const removed = previous.filter(item => item.id === id || item.parentId === id);
+			const paths = new Set(removed.map(item => categoryPath(item, previous)));
+			const next = previous.filter(item => !removed.includes(item));
+			if (target && !next.some(item => categoryPath(item, next) === target)) throw new Error("Choose an existing destination category");
+			for (const entry of state.entries) if (paths.has(entry.type)) entry.type = target;
+			if (state.active && paths.has(state.active.type)) state.active.type = target;
+			state.categories = next; state.types = next.map(item => categoryPath(item, next));
+		});
+	}
+	/** Validate the entire selection against the current note before one atomic
+	 * frontmatter write. A sync conflict cannot leave half a batch moved. */
+	reclassifyEntries(expected: TimeEntry[], target: string): Promise<void> {
+		return this.mutate(state => {
+			if (target && !state.types.includes(target)) throw new Error("Choose an existing destination category");
+			const ids = new Set<string>();
+			for (const entry of expected) {
+				if (ids.has(entry.id) || !state.entries.some(current => current.id === entry.id && sameEntry(current, entry))) throw new Error("The record changed. Reopen it before editing");
+				ids.add(entry.id);
+			}
+			for (const entry of state.entries) if (ids.has(entry.id)) entry.type = target;
 		});
 	}
 	/** Move the existing note along with its records; never point at an unrelated file. */

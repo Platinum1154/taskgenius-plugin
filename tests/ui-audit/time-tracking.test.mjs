@@ -16,7 +16,7 @@ const yaml = require(yamlPath);
 const directory = await mkdtemp(path.join(tmpdir(), 'tg-independent-time-'));
 after(() => rm(directory, {recursive:true, force:true}));
 await build({
- stdin:{contents:`export * from './src/time-tracking/model';export * from './src/time-tracking/calendar-model';export * from './src/time-tracking/TimeCalendar';export * from './src/time-tracking/store';export * from './src/time-tracking/TimeTrackingPage';export {migrateSettings} from './src/utils/settings-migration';export * from './tests/ui-audit/fixture.mjs';`,resolveDir:process.cwd(),loader:'ts'},
+ stdin:{contents:`export * from './src/time-tracking/model';export * from './src/time-tracking/calendar-model';export * from './src/time-tracking/TimeCalendar';export * from './src/time-tracking/store';export * from './src/time-tracking/TimeTrackingPage';export * from './src/time-tracking/TimeCategoryManager';export {migrateSettings} from './src/utils/settings-migration';export * from './tests/ui-audit/fixture.mjs';`,resolveDir:process.cwd(),loader:'ts'},
  bundle:true,format:'esm',platform:'node',outfile:path.join(directory,'time.mjs'),loader:{'.css':'empty'},logLevel:'silent',alias:{'@':path.resolve('src'),'moment':createRequire(require.resolve('obsidian/package.json')).resolve('moment')},
  plugins:[{name:'time-test-host',setup(builder){
   builder.onResolve({filter:/^obsidian$/},()=>({path:'host',namespace:'time-host'}));
@@ -24,7 +24,7 @@ await build({
   builder.onLoad({filter:/translations[\\/]helper\.ts$/},()=>({contents:'export const t = text => text;'}));
  }}],
 });
-const {TimeTrackingStore, TimeTrackingPage, TimeEntryModal, analyzeTime, timeRange, localDay, timeEntriesCsv, readTimeState, emptyTimeState, TIME_TRACKING_KEY, newTimeId, migrateSettings, vaultFixture, TFile, TimeCalendar, calendarDays, layoutDayEntries, moveCalendarEntry, resizeCalendarEntry, calendarRange} = await import(pathToFileURL(path.join(directory,'time.mjs')));
+const {TimeTrackingStore, TimeTrackingPage, TimeEntryModal, TimeCategoryEditModal, MoveTimeEntriesModal, categoryPath, unrecordedIntervals, UNRECORDED_TIME, UNCATEGORIZED_TIME, matchesTimeCategory, analyzeTime, timeRange, localDay, timeEntriesCsv, readTimeState, emptyTimeState, TIME_TRACKING_KEY, newTimeId, migrateSettings, vaultFixture, TFile, TimeCalendar, calendarDays, layoutDayEntries, moveCalendarEntry, resizeCalendarEntry, calendarRange} = await import(pathToFileURL(path.join(directory,'time.mjs')));
 
 function environment() {
  const dom = new JSDOM('<body></body>',{url:'https://obsidian.invalid',pretendToBeVisual:true});
@@ -230,9 +230,10 @@ test('CSV preserves multiline descriptions and escapes quotes',()=>{
 test('the real page starts, pauses, resumes and stops without changing task files',async()=>{
  const e=environment();let page;try{
   const taskFile=await e.app.vault.create('Tasks.md','- [ ] Original task\n');
+  await e.store.saveCategory({id:'study',name:'Study',parentId:null},[]);
   page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();
   page.typeEl.value='Study';page.descriptionEl.value='Read';
-  page.startButton.click();await flush();assert.equal(e.store.active.status,'running');
+  page.startButton.click();await flush();assert.equal(e.store.active.status,'running');assert.equal(e.store.active.type,'Study');
   await new Promise(resolve=>setTimeout(resolve,5));page.pauseButton.click();await flush();assert.equal(e.store.active.status,'paused');
   page.startButton.click();await flush();assert.equal(e.store.active.status,'running');
   await new Promise(resolve=>setTimeout(resolve,5));page.stopButton.click();await flush();assert.equal(e.store.active,null);assert.equal(e.store.snapshot.entries.length,2);
@@ -368,5 +369,150 @@ test('the main page defaults to a time grid and exposes analysis on its own tab'
   assert.equal(page.containerEl.dataset.timeTab,'calendar');assert.ok(page.containerEl.querySelector('.tg-time-calendar-body'));assert.equal(page.analysisPanel.hidden,true);
   page.tabButtons.get('analysis').click();assert.equal(page.containerEl.dataset.timeTab,'analysis');assert.equal(page.calendar.containerEl.hidden,true);assert.ok(page.reportEl.querySelector('.tg-time-summary'));
   page.tabButtons.get('calendar').click();assert.equal(page.containerEl.dataset.timeTab,'calendar');
+ }finally{page?.unload();e.close();}
+});
+
+test('legacy labels become stable categories without changing entries, active time or writing on read',async()=>{
+ const e=environment();try{
+  const original=entry(1000,61000,'游戏'),state={version:1,types:['游戏','学习','吃饭'],entries:[original],active:null};
+  await e.app.vault.create('Records/Time.md',`---\n${yaml.dump({[TIME_TRACKING_KEY]:state,owner:'keep'})}---\nBody\n`);
+  const disk=e.text.get('Records/Time.md');await e.store.refresh();
+  assert.equal(e.writes,0);assert.equal(e.text.get('Records/Time.md'),disk);
+  assert.deepEqual(e.store.snapshot.entries,[original]);assert.deepEqual(e.store.snapshot.categories,readTimeState(state).categories);
+  assert.deepEqual(e.store.snapshot.categories.map(c=>c.name),state.types);
+ }finally{e.close();}
+});
+
+test('category hierarchy renames and moves records plus the active timer atomically with exact timestamps',async()=>{
+ const e=environment();try{
+  const add=c=>e.store.saveCategory(c,e.store.snapshot.categories);
+  await add({id:'work',name:'Work',parentId:null});await add({id:'life',name:'Life',parentId:null});await add({id:'write',name:'Write',parentId:'work'});
+  const original=entry(1013,61234,'Work / Write','A\nB');await e.store.saveEntry(original);await e.store.start('Work / Write','Timer',1000);
+  await add({id:'work',name:'Creation',parentId:null});
+  assert.equal(e.store.snapshot.entries[0].type,'Creation / Write');assert.equal(e.store.active.type,'Creation / Write');
+  await add({id:'write',name:'Write',parentId:'life'});const changed=e.store.snapshot.entries[0];
+  assert.deepEqual(changed,{...original,type:'Life / Write'});assert.equal(e.store.active.type,'Life / Write');
+  const reopened=new TimeTrackingStore(e.app,e.settings);await reopened.refresh();assert.deepEqual(reopened.snapshot,e.store.snapshot);reopened.unload();
+ }finally{e.close();}
+});
+
+test('category validation rejects duplicates, third levels and moving a populated parent under a child',async()=>{
+ const e=environment();try{
+  const add=c=>e.store.saveCategory(c,e.store.snapshot.categories);
+  await add({id:'a',name:'A',parentId:null});await add({id:'b',name:'B',parentId:'a'});
+  const disk=e.text.get('Records/Time.md');
+  await assert.rejects(add({id:'c',name:'C',parentId:'b'}),/two category levels/);
+  await assert.rejects(add({id:'a',name:'A',parentId:'b'}),/two category levels/);
+  await assert.rejects(add({id:'c',name:'B',parentId:'a'}),/already exists/);
+  assert.equal(e.text.get('Records/Time.md'),disk);
+ }finally{e.close();}
+});
+
+test('stale category editors cannot undo changes made in another view',async()=>{
+ const e=environment();try{
+  await e.store.saveCategory({id:'a',name:'A',parentId:null},[]);const old=e.store.snapshot.categories;
+  await e.store.saveCategory({id:'a',name:'B',parentId:null},old);const disk=e.text.get('Records/Time.md');
+  await assert.rejects(e.store.saveCategory({id:'a',name:'C',parentId:null},old),/Categories changed/);
+  await assert.rejects(e.store.removeCategory('a','',old),/Categories changed/);assert.equal(e.text.get('Records/Time.md'),disk);
+ }finally{e.close();}
+});
+
+test('removing a parent transfers all child records and the paused timer rather than deleting them',async()=>{
+ const e=environment();try{
+  const add=c=>e.store.saveCategory(c,e.store.snapshot.categories);
+  await add({id:'a',name:'A',parentId:null});await add({id:'b',name:'B',parentId:'a'});await add({id:'c',name:'C',parentId:null});
+  await e.store.saveEntry(entry(1000,2000,'A'));await e.store.start('A / B','Child',3000);await e.store.finish(e.store.active.id,'pause',4000);
+  const before=e.store.snapshot.entries;await e.store.removeCategory('a','C',e.store.snapshot.categories);
+  assert.deepEqual(e.store.snapshot.entries,before.map(row=>({...row,type:'C'})));assert.equal(e.store.active.type,'C');assert.equal(e.store.active.status,'paused');
+  assert.deepEqual(e.store.snapshot.types,['C']);
+ }finally{e.close();}
+});
+
+test('batch reclassification changes only selected categories and preserves external unrelated frontmatter',async()=>{
+ const e=environment();try{
+  const a=entry(1000,2000,'A','Exact\ntext'),b=entry(3000,4000,'B');await e.store.saveEntry(a);await e.store.saveEntry(b);
+  const disk=e.text.get('Records/Time.md');e.text.set('Records/Time.md',disk.replace('version: 1','version: 1\n  custom: keep'));
+  const writes=e.writes;await e.store.reclassifyEntries([a],'B');
+  assert.equal(e.writes,writes+1);assert.deepEqual(e.store.snapshot.entries,[{...a,type:'B'},b]);assert.match(e.text.get('Records/Time.md'),/custom: keep/);
+ }finally{e.close();}
+});
+
+test('one stale batch member, deleted target or disk failure aborts the whole batch',async()=>{
+ const e=environment();try{
+  const a=entry(1000,2000,'A'),b=entry(3000,4000,'B');await e.store.saveEntry(a);await e.store.saveEntry(b);
+  await e.store.saveEntry({...b,description:'External'},b);const disk=e.text.get('Records/Time.md');
+  await assert.rejects(e.store.reclassifyEntries([a,b],'B'),/record changed/);assert.equal(e.text.get('Records/Time.md'),disk);
+  await assert.rejects(e.store.reclassifyEntries([a],'Missing'),/existing destination/);
+  const original=e.app.fileManager.processFrontMatter;e.app.fileManager.processFrontMatter=async()=>{throw Error('Disk full');};
+  await assert.rejects(e.store.reclassifyEntries([a],'B'),/Disk full/);assert.equal(e.store.snapshot.entries[0].type,'A');
+  e.app.fileManager.processFrontMatter=original;
+ }finally{e.close();}
+});
+
+test('managed recording refuses a deleted category but supports a genuinely uncategorized period',async()=>{
+ const e=environment();try{
+  await e.store.saveCategory({id:'a',name:'A',parentId:null},[]);await e.store.removeCategory('a','',e.store.snapshot.categories);
+  await assert.rejects(e.store.start('A','',1000,true),/existing destination/);
+  await assert.rejects(e.store.saveEntry(entry(1000,2000,'A'),undefined,true),/existing destination/);
+  await e.store.start('','Uncategorized',1000,true);await e.store.finish(e.store.active.id,'stop',2000);
+  assert.equal(e.store.snapshot.entries[0].type,'');assert.deepEqual(e.store.snapshot.types,[]);
+ }finally{e.close();}
+});
+
+test('unrecorded intervals union overlaps, clip boundaries, exclude running time and never include the future',()=>{
+ const rows=[entry(2000,5000),entry(4000,7000),entry(-1000,1000),entry(15000,20000)];
+ assert.deepEqual(unrecordedIntervals(rows,null,0,20000,10000),[[1000,2000],[7000,10000]]);
+ assert.deepEqual(unrecordedIntervals(rows,{id:'running',start:new Date(8000).toISOString(),type:'',description:'',status:'running'},0,20000,10000),[[1000,2000],[7000,8000]]);
+ assert.deepEqual(unrecordedIntervals(rows,null,11000,20000,10000),[]);
+});
+
+test('unrecorded all-time range starts on the first recorded local day and respects a 25-hour day',()=>{
+ const previous=process.env.TZ;process.env.TZ='America/New_York';try{
+  const from=new Date(2026,10,1).getTime(),to=new Date(2026,10,2).getTime();
+  assert.deepEqual(unrecordedIntervals([],null,from,to,to),[[from,to]]);assert.equal(to-from,25*3600000);
+  const gaps=unrecordedIntervals([entry(from+3600000,from+7200000)],null,-Infinity,Infinity,to);
+  assert.equal(gaps.reduce((sum,[a,b])=>sum+b-a,0),24*3600000);
+ }finally{if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;}
+});
+
+test('category management tab creates a child through selects and the entry editor chooses it without free text',async()=>{
+ const e=environment();let page;try{
+  await e.store.saveCategory({id:'work',name:'Work',parentId:null},[]);
+  page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();page.tabButtons.get('categories').click();
+  assert.equal(page.containerEl.dataset.timeTab,'categories');assert.equal(page.calendar.containerEl.hidden,true);assert.equal(page.categoryManager.containerEl.hidden,false);
+  const modal=new TimeCategoryEditModal(e.app,e.store);modal.onOpen();modal.contentEl.querySelector('input').value='Writing';modal.contentEl.querySelector('select').value='work';modal.contentEl.querySelector('form').dispatchEvent(new window.Event('submit',{cancelable:true}));await flush();
+  assert.ok(e.store.snapshot.types.includes('Work / Writing'));assert.ok([...page.typeEl.options].some(option=>option.value==='Work / Writing'));
+  const edit=new TimeEntryModal(e.app,e.store);edit.onOpen();assert.equal(edit.contentEl.querySelector('[aria-label="Time category"]').tagName,'SELECT');edit.close();
+ }finally{page?.unload();e.close();}
+});
+
+test('bulk source parent includes its children, select-all covers matches and cancel writes nothing',async()=>{
+ const e=environment();let page;try{
+  const add=c=>e.store.saveCategory(c,e.store.snapshot.categories);await add({id:'a',name:'A',parentId:null});await add({id:'b',name:'B',parentId:'a'});await add({id:'c',name:'C',parentId:null});
+  await e.store.saveEntry(entry(1000,2000,'A'));await e.store.saveEntry(entry(3000,4000,'A / B'));await e.store.saveEntry(entry(5000,6000,'C'));
+  page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();const manager=page.categoryManager;
+  manager.source.value='A';manager.source.dispatchEvent(new window.Event('change'));assert.equal(manager.matching.length,2);
+  manager.selectAll.click();assert.equal(manager.selected.size,2);const writes=e.writes;
+  const cancel=new MoveTimeEntriesModal(e.app,e.store,manager.matching,'C',()=>{});cancel.onOpen();cancel.close();await flush();assert.equal(e.writes,writes);
+  manager.search.value='Missing';manager.search.dispatchEvent(new window.Event('input'));assert.equal(manager.selected.size,0);assert.equal(manager.move.disabled,true);
+ }finally{page?.unload();e.close();}
+});
+
+test('batch confirmation moves the chosen rows and updates classification in calendar and reports',async()=>{
+ const e=environment();let page;try{
+  const now=Date.now(),a=entry(now-7200000,now-3600000,'A');await e.store.saveEntry(a);await e.store.saveEntry(entry(now-3600000,now,'B'));
+  page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();let done=0;
+  const modal=new MoveTimeEntriesModal(e.app,e.store,[a],'B',()=>done++);modal.onOpen();modal.contentEl.querySelector('[aria-label="Move selected records"]').click();await flush();
+  assert.equal(done,1);assert.equal(page.calendar.entries.filter(row=>row.type==='B').length,2);page.activateTab('analysis');assert.equal(page.analysis().byType[0][0],'B');
+ }finally{page?.unload();e.close();}
+});
+
+test('unrecorded view is derived from all categories despite filters and does not become editable records',async()=>{
+ const e=environment();let page;try{
+  const now=Date.now();await e.store.saveEntry(entry(now-3600000,now-1800000,'A'));page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();
+  const writes=e.writes;page.category=UNRECORDED_TIME;page.syncCalendar();assert.equal(page.calendar.entries.length,0);assert.equal(page.calendar.coverageEntries.length,1);
+  page.activateTab('analysis');assert.ok(page.analysis().unrecorded>0);assert.equal(page.analysis().visible.length,0);assert.equal(e.writes,writes);
+  page.category='A';page.syncCalendar();assert.equal(page.calendar.showGaps,false);
+  assert.equal(matchesTimeCategory('',UNCATEGORIZED_TIME),true);assert.equal(matchesTimeCategory('A / Child','A'),true);assert.equal(matchesTimeCategory('AA','A'),false);
  }finally{page?.unload();e.close();}
 });

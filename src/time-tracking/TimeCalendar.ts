@@ -1,7 +1,8 @@
 import { Component, Menu, moment, setIcon } from "obsidian";
 import { t } from "@/translations/helper";
 import { calendarWeekNumber } from "@/utils/date/calendar-week";
-import { ActiveTimeEntry, formatDuration, localDay, TimeEntry, typeColor } from "./model";
+import { ActiveTimeEntry, formatDuration, localDay, TimeEntry, typeColor, unrecordedIntervals, UNRECORDED_TIME } from "./model";
+import { timeTypeLabel } from "./categories";
 import { calendarDays, calendarEntryKey, calendarRange, dateAtMinute, layoutDayEntries, minuteOfDay, moveCalendarEntry, resizeCalendarEntry, TimeCalendarMode } from "./calendar-model";
 import "./time-calendar.css";
 
@@ -24,6 +25,9 @@ export class TimeCalendar extends Component {
 	private days: Date[] = [];
 	private entries: TimeEntry[] = [];
 	private active: ActiveTimeEntry | null = null;
+	private coverageEntries: TimeEntry[] = [];
+	private coverageActive: ActiveTimeEntry | null = null;
+	private showGaps = true;
 	private entryMap = new Map<string, TimeEntry>();
 	private blocks = new Map<string, HTMLElement>();
 	private columns: HTMLElement[] = [];
@@ -134,10 +138,11 @@ export class TimeCalendar extends Component {
 			this.register(() => this.hostWindow.cancelAnimationFrame(frame));
 		}
 	}
-	setEntries(entries: TimeEntry[], active: ActiveTimeEntry | null): void {
-		const signature = JSON.stringify([entries, active]);
+	setEntries(entries: TimeEntry[], active: ActiveTimeEntry | null, coverageEntries = entries, coverageActive = active, showGaps = true): void {
+		const signature = JSON.stringify([entries, active, coverageEntries, coverageActive, showGaps]);
 		if (signature === this.signature) return;
 		this.signature = signature; this.entries = entries; this.active = active;
+		this.coverageEntries = coverageEntries; this.coverageActive = coverageActive; this.showGaps = showGaps;
 		this.entryMap = new Map(entries.map(entry => [entry.id, entry]));
 		if (this.scrollEl && !this.drag) this.renderEntries();
 	}
@@ -150,6 +155,17 @@ export class TimeCalendar extends Component {
 		if (!this.columns.length || this.drag) return;
 		const used = new Set<string>();
 		for (let index = 0; index < this.days.length; index++) {
+			this.columns[index].querySelectorAll(".tg-time-calendar-gap").forEach(element => element.remove());
+			if (this.showGaps) {
+				const end = new Date(this.days[index]); end.setDate(end.getDate() + 1);
+				const gaps = unrecordedIntervals(this.coverageEntries, this.coverageActive, this.days[index].getTime(), end.getTime());
+				const records = gaps.map(([start, end]) => ({ id: `gap-${start}`, start: new Date(start).toISOString(), end: new Date(end).toISOString(), type: UNRECORDED_TIME, description: "" }));
+				for (const gap of layoutDayEntries(records, this.days[index])) {
+					const block = this.columns[index].createDiv({ cls: "tg-time-calendar-gap", attr: { "aria-hidden": "true" } });
+					block.style.top = `${gap.startMinute / 60 * this.hourHeight}px`; block.style.height = `${(gap.endMinute - gap.startMinute) / 60 * this.hourHeight}px`;
+					if ((gap.endMinute - gap.startMinute) / 60 * this.hourHeight >= 26) block.createSpan({ text: `${t("Unrecorded time")} · ${formatDuration(gap.end - gap.start)}` });
+				}
+			}
 			const segments = layoutDayEntries(this.allEntries(), this.days[index], Math.max(15, 20 / this.hourHeight * 60));
 			const total = segments.filter(segment => segment.entry.id !== this.active?.id).reduce((sum, segment) => sum + segment.end - segment.start, 0);
 			this.totals[index].setText(formatDuration(total));
@@ -180,11 +196,11 @@ export class TimeCalendar extends Component {
 				block.style.left = `calc(${segment.lane / segment.lanes * 100}% + 3px)`;
 				block.style.width = `calc(${100 / segment.lanes}% - 6px)`;
 				block.style.setProperty("--time-block-color", typeColor(segment.entry.type));
-				const label = `${segment.entry.type} · ${segment.entry.description || t("No description")}`;
+				const label = `${timeTypeLabel(segment.entry.type)} · ${segment.entry.description || t("No description")}`;
 				const period = this.periodLabel(segment.entry);
 				block.setAttribute("aria-label", `${label} · ${period}`); block.title = `${label}\n${period}${running ? `\n${t("Recording in progress")}` : ""}`;
 				const type = block.querySelector<HTMLElement>(".tg-time-block-type")!;
-				if (type.textContent !== segment.entry.type) type.setText(segment.entry.type);
+				if (type.textContent !== timeTypeLabel(segment.entry.type)) type.setText(timeTypeLabel(segment.entry.type));
 				const description = block.querySelector<HTMLElement>(".tg-time-block-description")!;
 				if (description.textContent !== segment.entry.description) description.setText(segment.entry.description || t("No description"));
 				const periodEl = block.querySelector<HTMLElement>(".tg-time-block-period")!;
@@ -202,7 +218,7 @@ export class TimeCalendar extends Component {
 			const line = this.nowLines[index]; line.toggle(localDay(this.days[index]) === localDay(now));
 			line.style.top = `${minuteOfDay(new Date(now)) / 60 * this.hourHeight}px`;
 		}
-		if (this.lastMinute !== Math.floor(now / 60000)) { this.lastMinute = Math.floor(now / 60000); if (this.active && !this.drag) this.renderEntries(); }
+		if (this.lastMinute !== Math.floor(now / 60000)) { this.lastMinute = Math.floor(now / 60000); if (!this.drag) this.renderEntries(); }
 	}
 	private periodLabel(entry: TimeEntry): string {
 		const format = (date: Date) => `${localDay(date)} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;

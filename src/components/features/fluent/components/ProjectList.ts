@@ -1,5 +1,6 @@
 import { projectFolderContainer } from "./ProjectFolders";
-import { Component, setIcon, Menu, Modal, App, Notice } from "obsidian";
+import { Component, setIcon, Menu, Modal, App, Notice, Platform } from "obsidian";
+import Sortable from "sortablejs";
 import TaskProgressBarPlugin from "@/index";
 import { Task } from "@/types/task";
 import { getEffectiveProject } from "@/utils/task/task-operations";
@@ -64,6 +65,8 @@ export class ProjectList extends Component {
 	private isTreeView = false;
 	private expandedNodes: Set<string> = new Set();
 	private treeNodes: ProjectTreeNode[] = [];
+	private touchSortables: Sortable[] = [];
+	private sorting = false;
 
 	constructor(
 		containerEl: HTMLElement,
@@ -137,6 +140,7 @@ export class ProjectList extends Component {
 
 	onunload() {
 		this.disposed = true;
+		this.destroyTouchSorting();
 		this.projectLoad++;
 		// Clean up any pending refresh timeout
 		if (this.refreshTimeoutId) {
@@ -507,6 +511,7 @@ export class ProjectList extends Component {
 	}
 
 	private render() {
+		this.destroyTouchSorting();
 		this.containerEl.empty();
 		this.containerEl.addClass("fluent-project-list");
 		if (this.isTreeView) {
@@ -533,6 +538,8 @@ export class ProjectList extends Component {
 				this.renderProjectItem(scrollArea, project, 0, false);
 			});
 		}
+
+		if (Platform.isMobile) this.initializeTouchSorting(scrollArea);
 
 		// Add new project button
 		const addProjectBtn = this.containerEl.createDiv({
@@ -594,7 +601,8 @@ export class ProjectList extends Component {
 			},
 		});
 
-		this.createProjectFileManager().bindReorder(projectItem, project.name, () => this.projects.map(project => project.name), () => {
+		if (!project.isVirtual) projectItem.dataset.projectName = project.name;
+		if (!Platform.isMobile) this.createProjectFileManager().bindReorder(projectItem, project.name, () => this.projects.map(project => project.name), () => {
 			this.currentSort = "manual"; void this.saveSortPreference(); void this.loadProjects(); void this.plugin.triggerViewUpdate();
 		});
 		// Add virtual class for styling
@@ -700,10 +708,36 @@ export class ProjectList extends Component {
 				"contextmenu",
 				(e: MouseEvent) => {
 					e.preventDefault();
+					if (this.sorting) return;
 					this.showProjectContextMenu(e, project);
 				},
 			);
 		}
+	}
+
+	private destroyTouchSorting(): void {
+		for (const sortable of this.touchSortables || []) sortable.destroy();
+		this.touchSortables = []; this.sorting = false;
+	}
+	private initializeTouchSorting(scrollArea: HTMLElement): void {
+		// Reorder within each real folder, without moving project files between
+		// folders or mixing project rows with navigation-view rows.
+		const parents = new Set(Array.from(scrollArea.querySelectorAll<HTMLElement>("[data-project-name]")).map(row => row.parentElement!));
+		for (const parent of parents) this.touchSortables.push(Sortable.create(parent, {
+			draggable: ".fluent-project-item[data-project-name]", delay: 450, delayOnTouchOnly: true, touchStartThreshold: 8,
+			forceFallback: true, fallbackOnBody: true, fallbackTolerance: 6, animation: 150,
+			ghostClass: "sortable-ghost", chosenClass: "sortable-chosen", scroll: true, bubbleScroll: true, scrollSensitivity: 60, scrollSpeed: 8,
+			onChoose: () => { this.sorting = true; }, onUnchoose: () => { this.sorting = false; },
+			onEnd: event => { this.sorting = false; if (event.oldIndex !== event.newIndex) void this.persistTouchOrder(); },
+		}));
+	}
+	private async persistTouchOrder(): Promise<void> {
+		const names = Array.from(this.containerEl.querySelectorAll<HTMLElement>("[data-project-name]")).map(row => row.dataset.projectName!);
+		try {
+			await this.createProjectFileManager().reorder(names);
+			this.currentSort = "manual"; await this.saveSortPreference();
+			await this.loadProjects(); this.plugin.triggerViewUpdate();
+		} catch (failure) { new Notice(String(failure)); await this.loadProjects(); }
 	}
 
 	private selectVirtualNode(node: ProjectTreeNode) {

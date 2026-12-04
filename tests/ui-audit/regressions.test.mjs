@@ -449,6 +449,8 @@ test('phone sidebar retains named desktop navigation and scrolling does not requ
    assert.ok(sortable.option('delay')>=400,'ordinary touch swipes must not start sorting');
    assert.equal(sortable.option('delayOnTouchOnly'),true,'mouse sorting stays immediate');
    assert.ok(sortable.option('touchStartThreshold')>=6,'small finger movement cancels a pending long press');
+   assert.equal(sortable.option('forceFallback'),true,'iOS uses touch sorting instead of native HTML dragging');
+   assert.equal(sortable.option('bubbleScroll'),true,'sorting can scroll between navigation regions');
   }
   root.querySelector('[data-view-id="time-tracking"]').click();
   assert.deepEqual(selected,['time-tracking']);
@@ -456,6 +458,33 @@ test('phone sidebar retains named desktop navigation and scrolling does not requ
   assert.deepEqual([...root.querySelectorAll('.fluent-navigation-label')].map(el=>el.textContent),labels);
   assert.equal(e.plugin.settings.viewConfiguration.find(v=>v.id==='hidden').visible,false);
  } finally {sidebar?.destroySortables();Object.assign(Platform,previous);e.close();}
+});
+
+test('a failed sidebar reorder save restores the original order and regions',async()=>{
+ const e=environment();let sidebar;
+ try {
+  e.plugin.settings.changelog={lastVersion:'9.12.0'};
+  e.plugin.workspaceManager={isSidebarComponentHidden:id=>id==='projects-list',getActiveWorkspace:()=>({id:'test'}),isViewHidden:()=>false};
+  e.plugin.settings.viewConfiguration=[{id:'inbox',name:'Inbox',region:'top'},{id:'time-tracking',name:'Time tracking',region:'bottom'}];
+  e.plugin.saveSettings=async()=>{throw Error('Disk full');};
+  const before=structuredClone(e.plugin.settings.viewConfiguration),root=document.body.createDiv();sidebar=new FluentSidebar(root,e.plugin,()=>{},()=>{});sidebar.render();
+  const top=root.querySelector('[data-region=top] .fluent-navigation-list'),bottom=root.querySelector('[data-region=bottom] .fluent-navigation-list');bottom.append(top.firstElementChild);
+  await sidebar.handleReorder({from:top,to:bottom,oldIndex:0,newIndex:1});assert.deepEqual(e.plugin.settings.viewConfiguration,before);
+  assert.equal(root.querySelector('[data-region=top] .fluent-navigation-item').dataset.viewId,'inbox');
+ }finally{sidebar?.destroySortables();e.close();}
+});
+
+test('mobile projects use touch sorting within folders and persist manual project-note order',async()=>{
+ const e=environment(),previous=Platform.isMobile;Platform.isMobile=true;let list;
+ try {
+  list=new ProjectList(document.body.createDiv(),e.plugin,()=>{});let saved,refreshes=0;
+  list.projects=['A','B','C'].map(name=>({id:name,name,filterKey:name,color:'#123456',taskCount:1}));
+  list.createProjectFileManager=()=>({reorder:async names=>saved=names});list.loadProjects=async()=>{refreshes++;};e.plugin.triggerViewUpdate=()=>{};
+  list.render();assert.equal(list.touchSortables.length,1);assert.equal(list.touchSortables[0].option('forceFallback'),true);
+  const rows=list.containerEl.querySelector('.fluent-project-scroll');rows.prepend(rows.lastElementChild);
+  await list.persistTouchOrder();assert.deepEqual(saved,['C','A','B']);assert.equal(list.currentSort,'manual');assert.equal(refreshes,1);
+  assert.equal(list.containerEl.querySelector('[data-project-name]').draggable,false);
+ }finally{list?.destroyTouchSorting();Platform.isMobile=previous;e.close();}
 });
 
 test('table resizing saves widths once at release to the correct custom view and restores on reopen',()=>{

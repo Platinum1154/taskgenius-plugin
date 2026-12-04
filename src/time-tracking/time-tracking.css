@@ -7,7 +7,7 @@
 .tg-time-filters :is(input,select) { min-width: 0; max-width: 100%; }
 .tg-time-custom-range { display: flex; gap: 6px; }
 .tg-time-custom-range input { width: 140px; }
-.tg-time-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.tg-time-summary { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; }
 .tg-time-summary > div { padding: 16px; border: 1px solid var(--background-modifier-border); border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
 .tg-time-summary span { color: var(--text-muted); font-size: var(--font-ui-small); }
 .tg-time-summary strong { font-size: 1.6em; font-variant-numeric: tabular-nums; }
@@ -43,14 +43,14 @@
 .tg-time-entry-modal { width: min(680px,94vw); }
 .tg-time-entry-form label { display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: var(--font-ui-small); }
 .tg-time-entry-form { display: flex; flex-direction: column; gap: 18px; }
-.tg-time-entry-form :is(input,textarea) { width: 100%; min-width: 0; box-sizing: border-box; font-size: var(--font-ui-medium); }
+.tg-time-entry-form :is(input,textarea,select) { width: 100%; min-width: 0; box-sizing: border-box; font-size: var(--font-ui-medium); }
 .tg-time-entry-dates { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .tg-time-entry-warning,.tg-time-entry-preview { color: var(--text-muted); font-size: var(--font-ui-small); }
 .tg-time-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .tg-time-statusbar { cursor: pointer; font-variant-numeric: tabular-nums; max-width: min(40vw,320px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 600px) {
 
-	.tg-time-summary { gap: 6px; }
+	.tg-time-summary { gap: 6px; grid-template-columns: repeat(2,minmax(0,1fr)); }
 	.tg-time-summary > div { padding: 10px; }
 	.tg-time-summary strong { font-size: 1.2em; }
 	.tg-time-summary span { font-size: var(--font-ui-smaller); }
@@ -65,7 +65,7 @@
 
 .tg-time-timer { display: flex; align-items: center; gap: 16px; margin: 0; border: 0; border-bottom: 1px solid var(--background-modifier-border); border-radius: 0; padding: 8px 12px; background: var(--background-primary); flex-shrink: 0; }
 .tg-time-timer-fields { display: grid; grid-template-columns: minmax(100px,1fr) minmax(90px,180px); gap: 12px; flex: 1; min-width: 0; }
-.tg-time-timer-fields input { width: 100%; min-width: 0; height: 38px; box-sizing: border-box; }
+.tg-time-timer-fields :is(input,select) { width: 100%; min-width: 0; height: 38px; box-sizing: border-box; }
 .tg-time-timer-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .tg-time-clock { font-size: 1.5em; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.03em; min-width: 8ch; text-align: right; }
 .is-recording .tg-time-clock { color: var(--text-accent); }
@@ -100,3 +100,59 @@
  .tg-time-analysis-controls { order: 3; flex-basis: 100%; }
  .tg-time-analysis-panel { padding: 10px; padding-bottom: max(16px,var(--view-bottom-spacing,0px)); }
 }
+.tg-time-categories-panel {
+ min-height: 0;
+ overflow: auto;
+ padding: 16px;
+ padding-bottom: max(16px, var(--view-bottom-spacing, 0px));
+}
+.tg-time-catalog-heading, .tg-time-category-row, .tg-time-batch-toolbar { display: flex; align-items: center; gap: 12px; }
+.tg-time-catalog-heading { justify-content: space-between; }
+.tg-time-category-row { padding: 10px 0; border-bottom: 1px solid var(--background-modifier-border); }
+.tg-time-category-row.is-child { padding-inline-start: 24px; }
+.tg-time-category-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tg-time-batch-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-block: 12px; }
+.tg-time-batch-filters label, .tg-time-batch-toolbar > label:has(select) { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tg-time-batch-filters input, .tg-time-batch-filters select, .tg-time-batch-toolbar select { width: 100%; min-width: 0; }
+.tg-time-batch-toolbar { flex-wrap: wrap; margin-block: 16px; }
+.tg-time-batch-toolbar > label:first-child { display: flex; align-items: center; gap: 6px; }
+.tg-time-batch-toolbar > span { margin-inline-end: auto; font-variant-numeric: tabular-nums; }
+.tg-time-batch-row { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--background-modifier-border); }
+.tg-time-batch-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tg-time-batch-row small { color: var(--text-muted); }
+.tg-time-batch-row strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tg-time-page[data-time-tab="categories"] .tg-time-categories-panel { flex: 1; }
+.tg-time-page[data-time-tab="categories"] .tg-time-timer { display: none; }
+.tg-time-entry-form select { max-width: 100%; }
+@media(max-width: 600px) {
+ .tg-time-batch-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+ .tg-time-category-row { gap: 6px; flex-wrap: wrap; }
+ .tg-time-category-row button { padding: 6px; }
+ .tg-time-category-row button span:last-child { display: none; }
+ .tg-time-modebar .tg-time-view-tabs { flex-wrap: wrap; }
+ .tg-time-view-tabs button { padding-inline: 8px; }
+}
+
+/* Phone controls use a bounded grid so native select/button sizing cannot
+   squeeze labels or consume the time grid. Desktop composition is untouched. */
+body.is-phone .tg-time-timer { display: grid; grid-template-columns: minmax(96px, 1fr) auto; gap: 6px; padding: 6px 8px; }
+body.is-phone .tg-time-timer-fields { display: contents; }
+body.is-phone .tg-time-description { grid-column: 1 / -1; }
+body.is-phone .tg-time-timer-fields :is(input,select) { height: 40px; font-size: 16px; border-radius: 6px; }
+body.is-phone .tg-time-timer-controls { gap: 6px; }
+body.is-phone .tg-time-clock { font-size: 16px; min-width: 8ch; margin: 0; }
+body.is-phone .tg-time-timer-controls > button { width: 40px; min-width: 40px; height: 40px; padding: 8px; border-radius: 6px; }
+body.is-phone .tg-time-timer-controls > button > span:last-child { display: none; }
+body.is-phone .tg-time-modebar { display: grid; grid-template-columns: minmax(0, 1fr) 40px 40px; gap: 4px; padding: 4px 8px; }
+body.is-phone .tg-time-view-tabs { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+body.is-phone .tg-time-view-tabs button { min-width: 0; min-height: 36px; padding: 4px; font-size: 13px; border-radius: 6px; }
+body.is-phone .tg-time-view-tabs button span:last-child { overflow: hidden; text-overflow: ellipsis; }
+body.is-phone .tg-time-category-filter { grid-column: 1; width: 100%; max-width: none !important; min-height: 40px; margin: 0; font-size: 16px; border-radius: 6px; }
+body.is-phone .tg-time-modebar > button { width: 40px; height: 40px; min-height: 40px; border-radius: 6px; }
+body.is-phone .tg-time-analysis-controls { grid-column: 1 / -1; grid-row: 3; }
+body.is-phone .tg-time-analysis-controls :is(input,select), body.is-phone .tg-time-categories-panel :is(input:not([type="checkbox"]),select), body.is-phone .tg-time-entry-modal :is(input,select,textarea) { font-size: 16px; min-height: 40px; }
+body.is-phone .tg-time-category-row { font-size: 14px; }
+body.is-phone .tg-time-catalog-heading { flex-wrap: wrap; }
+body.is-phone .tg-time-category-row > span:nth-child(2) { font-size: 12px; }
+body.is-phone .tg-time-batch-toolbar > label:has(select) { flex: 1 1 160px; }
+body.is-phone .tg-time-batch-toolbar > button { min-height: 40px; }

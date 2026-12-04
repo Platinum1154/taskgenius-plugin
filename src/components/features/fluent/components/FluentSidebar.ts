@@ -33,6 +33,7 @@ export class FluentSidebar extends Component {
 	private workspaceSelector: WorkspaceSelector;
 	public projectList?: ProjectList;
 	private collapsed = false;
+	private sorting = false;
 	private currentWorkspaceId: string;
 	private isTreeView = false;
 	private otherViewsSection: HTMLElement | null = null;
@@ -415,6 +416,7 @@ export class FluentSidebar extends Component {
 				this.onNavigate(item.id);
 			});
 			this.registerDomEvent(itemEl, "contextmenu", (e) => {
+				if (this.sorting) { e.preventDefault(); return; }
 				this.showViewContextMenu(e as MouseEvent, item.id);
 			});
 		});
@@ -433,7 +435,17 @@ export class FluentSidebar extends Component {
 			delay: Platform.isMobile ? 450 : 0,
 			delayOnTouchOnly: true,
 			touchStartThreshold: 8,
-			onEnd: (evt) => this.handleReorder(evt),
+			// iOS WebViews need the touch fallback rather than native HTML drag.
+			forceFallback: Platform.isMobile,
+			fallbackOnBody: true,
+			fallbackTolerance: 6,
+			scroll: true,
+			bubbleScroll: true,
+			scrollSensitivity: 60,
+			scrollSpeed: 8,
+			onChoose: () => { if (Platform.isMobile) this.sorting = true; },
+			onUnchoose: () => { this.sorting = false; },
+			onEnd: (evt) => { this.sorting = false; void this.handleReorder(evt); },
 		});
 		this.sortables.push(sortable);
 	}
@@ -462,6 +474,7 @@ export class FluentSidebar extends Component {
 		const visibleIdSet = new Set([...topIds, ...bottomIds]);
 
 		const currentConfig = this.plugin.settings.viewConfiguration;
+		const previousConfig = currentConfig.map(config => ({ ...config }));
 
 		// Preserve hidden items (those not in DOM)
 		const hiddenItems = currentConfig.filter(
@@ -483,7 +496,13 @@ export class FluentSidebar extends Component {
 		const newBottomConfigs = bottomIds.map(findConfig).filter((v): v is ViewConfig => !!v);
 		newBottomConfigs.forEach(v => { v.region = "bottom"; });
 		this.plugin.settings.viewConfiguration = [...newTopConfigs, ...newBottomConfigs, ...hiddenItems];
-		await this.plugin.saveSettings();
+		try { await this.plugin.saveSettings(); }
+		catch {
+			this.plugin.settings.viewConfiguration = previousConfig;
+			this.render();
+			new Notice(t("Failed to save view order"));
+			return;
+		}
 
 		// Trigger event to notify other components (e.g., ViewSettingsTab)
 		this.plugin.app.workspace.trigger("task-genius:view-config-changed", {
