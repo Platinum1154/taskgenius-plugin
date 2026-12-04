@@ -202,6 +202,9 @@ body.is-phone .tg-fluent-content { min-height: 0; }
 /* Native floating navigation overlays the drawer as well as the main view.
    Keep the last row reachable using the host's actual navigation inset. */
 body.is-phone .tg-fluent-sidebar-container.is-mobile-drawer .fluent-sidebar-content {
- padding-bottom: max(12px, var(--view-bottom-spacing, 0px));
- scroll-padding-bottom: max(12px, var(--view-bottom-spacing, 0px));
+ /* The scroll edge itself must stay above the native floating toolbar so
+    touch drag sorting can reach its auto-scroll zone. */
+ margin-bottom: max(0px, var(--view-bottom-spacing, 0px));
+ padding-bottom: 12px;
+ scroll-padding-bottom: 12px;
 }

@@ -17,8 +17,36 @@ export interface ActiveTimeEntry {
 export interface TimeTrackingState {
 	version: 1;
 	types: string[];
+	categories?: TimeCategory[];
 	entries: TimeEntry[];
 	active: ActiveTimeEntry | null;
+}
+
+export interface TimeCategory { id: string; name: string; parentId: string | null; }
+export const UNRECORDED_TIME = "__tg_unrecorded__";
+export const UNCATEGORIZED_TIME = "__tg_uncategorized__";
+
+export function categoryPath(category: TimeCategory, categories: TimeCategory[]): string {
+	const parent = categories.find(item => item.id === category.parentId);
+	return parent ? `${parent.name} / ${category.name}` : category.name;
+}
+export function validateCategories(categories: TimeCategory[]): void {
+	const ids = new Set<string>(), paths = new Set<string>();
+	for (const category of categories) {
+		if (!category || !text(category.id) || !category.id || ids.has(category.id) || !text(category.name) || !category.name.trim()
+			|| (category.parentId !== null && !text(category.parentId))) throw new Error("Invalid time categories");
+		ids.add(category.id);
+	}
+	for (const category of categories) {
+		const parent = categories.find(item => item.id === category.parentId);
+		if (category.parentId !== null && (!parent || parent.parentId !== null || parent.id === category.id)) throw new Error("Only two category levels are supported");
+		const path = categoryPath(category, categories);
+		if (paths.has(path) || [UNRECORDED_TIME, UNCATEGORIZED_TIME].includes(path)) throw new Error("A category with this name already exists");
+		paths.add(path);
+	}
+}
+export function matchesTimeCategory(type: string, filter: string): boolean {
+	return !filter || (filter === UNCATEGORIZED_TIME ? !type : type === filter || type.startsWith(`${filter} / `));
 }
 
 export const TIME_TRACKING_KEY = "task-genius-time-tracker";
@@ -34,7 +62,7 @@ function instant(value: unknown): value is string {
 }
 
 export function validateTimeEntry(entry: TimeEntry): void {
-	if (!entry || !text(entry.id) || !entry.id || !text(entry.type) || !entry.type.trim()
+	if (!entry || !text(entry.id) || !entry.id || !text(entry.type) || [UNRECORDED_TIME, UNCATEGORIZED_TIME].includes(entry.type)
 		|| !text(entry.description) || !instant(entry.start) || !instant(entry.end)
 		|| Date.parse(entry.end) <= Date.parse(entry.start)) {
 		throw new Error("Invalid time entry");
@@ -55,12 +83,46 @@ export function readTimeState(value: unknown): TimeTrackingState {
 	}
 	if (state.active !== null) {
 		const active = state.active;
-		if (!active || !text(active.id) || !active.id || !text(active.type) || !active.type.trim()
+		if (!active || !text(active.id) || !active.id || !text(active.type) || [UNRECORDED_TIME, UNCATEGORIZED_TIME].includes(active.type)
 			|| !text(active.description) || !["running", "paused"].includes(active.status)
 			|| (active.status === "running" ? !instant(active.start) : active.start !== null)
 			|| ids.has(active.id)) throw new Error("Invalid active time entry");
 	}
-	return JSON.parse(JSON.stringify(state));
+	const result: TimeTrackingState = JSON.parse(JSON.stringify(state));
+	if (result.categories !== undefined && !Array.isArray(result.categories)) throw new Error("Invalid time categories");
+	const categories = result.categories || [];
+	validateCategories(categories);
+	const known = new Set(categories.map(category => categoryPath(category, categories)));
+	// Older notes keep their original labels. Deterministic IDs prevent two
+	// devices from inventing different categories while reading the same note.
+	for (const name of [...result.types, ...result.entries.map(entry => entry.type), ...(result.active ? [result.active.type] : [])]) {
+		if (!name || known.has(name)) continue;
+		let id = `legacy-${encodeURIComponent(name)}`;
+		while (categories.some(category => category.id === id)) id += "-";
+		categories.push({ id, name, parentId: null }); known.add(name);
+	}
+	result.categories = categories;
+	validateCategories(categories);
+	result.types = categories.map(category => categoryPath(category, categories));
+	return result;
+}
+
+/** Unrecorded time is derived, never stored as fabricated records. Union
+ * coverage excludes overlaps, future time and a currently running interval. */
+export function unrecordedIntervals(entries: TimeEntry[], active: ActiveTimeEntry | null, from: number, to: number, now = Date.now()): Array<[number, number]> {
+	if (!Number.isFinite(from)) {
+		const starts = [...entries.map(entry => Date.parse(entry.start)), ...(active?.start ? [Date.parse(active.start)] : [])];
+		const first = new Date(starts.reduce((earliest, start) => Math.min(earliest, start), now)); first.setHours(0, 0, 0, 0); from = first.getTime();
+	}
+	to = Math.min(to, now);
+	if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) return [];
+	const covered = entries.map(entry => [Date.parse(entry.start), Date.parse(entry.end)]);
+	if (active?.status === "running" && active.start) covered.push([Date.parse(active.start), now]);
+	const intervals = covered.map(([a, b]) => [Math.max(a, from), Math.min(b, to)]).filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0]);
+	const gaps: Array<[number, number]> = []; let cursor = from;
+	for (const [a, b] of intervals) { if (a > cursor) gaps.push([cursor, a]); cursor = Math.max(cursor, b); }
+	if (cursor < to) gaps.push([cursor, to]);
+	return gaps;
 }
 
 export function newTimeId(): string {

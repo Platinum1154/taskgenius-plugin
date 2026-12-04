@@ -1,0 +1,151 @@
+import { App, Component, Modal, setIcon } from "obsidian";
+import { t } from "@/translations/helper";
+import { analyzeTime, categoryPath, formatDuration, matchesTimeCategory, newTimeId, TimeCategory, TimeEntry } from "./model";
+import { createCategorySelect, fillCategorySelect, timeTypeLabel } from "./categories";
+import { TimeTrackingStore } from "./store";
+
+function action(parent: HTMLElement, label: string, icon: string, run: () => void): HTMLButtonElement {
+	const button = parent.createEl("button", { attr: { type: "button", "aria-label": label } });
+	setIcon(button.createSpan(), icon); button.createSpan({ text: label }); button.addEventListener("click", run); return button;
+}
+
+export class TimeCategoryEditModal extends Modal {
+	constructor(app: App, private store: TimeTrackingStore, private original?: TimeCategory, private remove = false) { super(app); }
+	onOpen(): void {
+		const state = this.store.snapshot, expected = state.categories || [];
+		this.modalEl.addClass("tg-time-entry-modal");
+		this.setTitle(t(this.remove ? "Remove time category" : this.original ? "Edit time category" : "Add time category"));
+		const form = this.contentEl.createEl("form", { cls: "tg-time-entry-form" });
+		let name: HTMLInputElement | undefined, parent: HTMLSelectElement | undefined, destination: HTMLSelectElement | undefined;
+		if (this.remove) {
+			const removed = expected.filter(item => item.id === this.original!.id || item.parentId === this.original!.id);
+			const types = new Set(removed.map(item => categoryPath(item, expected)));
+			const count = state.entries.filter(entry => types.has(entry.type)).length;
+			form.createEl("p", { text: `${categoryPath(this.original!, expected)} · ${count} ${t("Recorded periods")}` });
+			form.createEl("p", { text: t("Child categories are removed too. Records and the active timer are moved, never deleted") });
+			destination = createCategorySelect(form.createEl("label", { text: t("Move records to") }), { ...state, categories: expected.filter(item => !removed.includes(item)) });
+		} else {
+			name = form.createEl("label", { text: t("Category name") }).createEl("input", { attr: { type: "text", required: "", maxlength: "100", "aria-label": t("Category name") } });
+			name.value = this.original?.name || "";
+			parent = form.createEl("label", { text: t("Parent category") }).createEl("select", { attr: { "aria-label": t("Parent category") } });
+			parent.createEl("option", { attr: { value: "" }, text: t("Top-level category") });
+			for (const item of expected.filter(item => item.parentId === null && item.id !== this.original?.id)) parent.createEl("option", { attr: { value: item.id }, text: item.name });
+			parent.value = this.original?.parentId || "";
+			if (this.original && expected.some(item => item.parentId === this.original!.id)) parent.disabled = true;
+		}
+		const error = form.createDiv({ cls: "tg-time-error", attr: { role: "alert" } }); error.hide();
+		const actions = form.createDiv({ cls: "tg-time-modal-actions" }); action(actions, t("Cancel"), "x", () => this.close());
+		const save = actions.createEl("button", { text: t(this.remove ? "Remove category and move records" : "Save"), cls: this.remove ? "mod-warning" : "mod-cta", attr: { type: "submit" } });
+		let busy = false;
+		form.addEventListener("submit", async event => {
+			event.preventDefault(); if (busy || !form.reportValidity()) return;
+			busy = true; save.disabled = true;
+			try {
+				if (this.remove) await this.store.removeCategory(this.original!.id, destination!.value, expected);
+				else await this.store.saveCategory({ id: this.original?.id || newTimeId(), name: name!.value.trim(), parentId: parent!.value || null }, expected);
+				this.close();
+			} catch (failure) { error.setText(t(failure instanceof Error ? failure.message : "Time entry was not saved")); error.show(); }
+			finally { busy = false; save.disabled = false; }
+		});
+	}
+	onClose(): void { this.contentEl.empty(); }
+}
+
+export class MoveTimeEntriesModal extends Modal {
+	constructor(app: App, private store: TimeTrackingStore, private entries: TimeEntry[], private destination: string, private done: () => void) { super(app); }
+	onOpen(): void {
+		this.setTitle(t("Confirm batch move"));
+		this.contentEl.createEl("p", { text: `${this.entries.length} ${t("Recorded periods")} → ${timeTypeLabel(this.destination)}` });
+		this.contentEl.createEl("p", { text: t("Only the category changes. Times and descriptions stay unchanged") });
+		const error = this.contentEl.createDiv({ cls: "tg-time-error", attr: { role: "alert" } }); error.hide();
+		const actions = this.contentEl.createDiv({ cls: "tg-time-modal-actions" }); action(actions, t("Cancel"), "x", () => this.close());
+		const save = action(actions, t("Move selected records"), "arrow-right", async () => {
+			if (save.disabled) return; save.disabled = true;
+			try { await this.store.reclassifyEntries(this.entries, this.destination); this.done(); this.close(); }
+			catch (failure) { error.setText(t(failure instanceof Error ? failure.message : "Time entry was not saved")); error.show(); save.disabled = false; }
+		}); save.addClass("mod-cta");
+	}
+	onClose(): void { this.contentEl.empty(); }
+}
+
+export class TimeCategoryManager extends Component {
+	public containerEl: HTMLElement;
+	private catalog: HTMLElement;
+	private rows: HTMLElement;
+	private source: HTMLSelectElement;
+	private destination: HTMLSelectElement;
+	private search: HTMLInputElement;
+	private from: HTMLInputElement;
+	private to: HTMLInputElement;
+	private count: HTMLElement;
+	private move: HTMLButtonElement;
+	private selectAll: HTMLInputElement;
+	private selected = new Set<string>();
+	private matching: TimeEntry[] = [];
+	private limit = 100;
+	private signature = "";
+	constructor(private app: App, private store: TimeTrackingStore, parent: HTMLElement) { super(); this.containerEl = parent.createDiv({ cls: "tg-time-categories-panel", attr: { role: "tabpanel" } }); }
+	onload(): void {
+		const header = this.containerEl.createDiv({ cls: "tg-time-catalog-heading" }); header.createEl("h3", { text: t("Time categories") });
+		action(header, t("Add time category"), "plus", () => new TimeCategoryEditModal(this.app, this.store).open());
+		this.catalog = this.containerEl.createDiv({ cls: "tg-time-catalog" });
+		this.containerEl.createEl("h3", { text: t("Batch organize time records") });
+		const filters = this.containerEl.createDiv({ cls: "tg-time-batch-filters" });
+		this.source = filters.createEl("label", { text: t("Source category") }).createEl("select", { attr: { "aria-label": t("Source category") } });
+		this.search = filters.createEl("label", { text: t("Search records") }).createEl("input", { attr: { type: "search", "aria-label": t("Search records") } });
+		this.from = filters.createEl("label", { text: t("From date") }).createEl("input", { attr: { type: "date", "aria-label": t("From date") } });
+		this.to = filters.createEl("label", { text: t("To date") }).createEl("input", { attr: { type: "date", "aria-label": t("To date") } });
+		for (const input of [this.source, this.search, this.from, this.to]) this.registerDomEvent(input, input === this.search ? "input" : "change", () => { this.selected.clear(); this.limit = 100; this.renderRows(); });
+		const toolbar = this.containerEl.createDiv({ cls: "tg-time-batch-toolbar" });
+		const all = toolbar.createEl("label"); this.selectAll = all.createEl("input", { attr: { type: "checkbox", "aria-label": t("Select all matching records") } }); all.createSpan({ text: t("Select all matching records") });
+		this.registerDomEvent(this.selectAll, "change", () => { this.selected = new Set(this.selectAll.checked ? this.matching.map(entry => entry.id) : []); this.renderRows(); });
+		this.count = toolbar.createSpan({ attr: { "aria-live": "polite" } });
+		const target = toolbar.createEl("label", { text: t("Move records to") }); this.destination = createCategorySelect(target, this.store.snapshot);
+		this.move = action(toolbar, t("Move selected records"), "arrow-right", () => {
+			const entries = this.matching.filter(entry => this.selected.has(entry.id));
+			if (entries.length) new MoveTimeEntriesModal(this.app, this.store, entries, this.destination.value, () => { this.selected.clear(); this.renderRows(); }).open();
+		});
+		this.rows = this.containerEl.createDiv({ cls: "tg-time-batch-rows" });
+		this.register(this.store.subscribe(() => this.render())); this.render();
+	}
+	private render(): void {
+		const state = this.store.snapshot, signature = JSON.stringify(state);
+		if (signature === this.signature) return; this.signature = signature;
+		fillCategorySelect(this.source, state, this.source.value, true); fillCategorySelect(this.destination, state, this.destination.value);
+		this.catalog.empty();
+		const categories = state.categories || [];
+		if (!categories.length) this.catalog.createDiv({ cls: "tg-time-empty", text: t("Add categories here, then choose them when recording") });
+		for (const root of categories.filter(item => item.parentId === null)) for (const item of [root, ...categories.filter(row => row.parentId === root.id)]) {
+			const path = categoryPath(item, categories), row = this.catalog.createDiv({ cls: `tg-time-category-row${item.parentId ? " is-child" : ""}` });
+			row.createSpan({ cls: "tg-time-category-name", text: item.parentId ? `↳ ${item.name}` : item.name });
+			row.createSpan({ text: `${state.entries.filter(entry => matchesTimeCategory(entry.type, path)).length} ${t("Recorded periods")}` });
+			action(row, t("Edit time category"), "pencil", () => new TimeCategoryEditModal(this.app, this.store, item).open());
+			action(row, t("Remove time category"), "trash-2", () => new TimeCategoryEditModal(this.app, this.store, item, true).open());
+		}
+		this.renderRows();
+	}
+	setSearchQuery(query: string): void {
+		if (!this.search || this.search.value === query) return;
+		this.search.value = query; this.selected.clear(); this.limit = 100; this.renderRows();
+	}
+	private renderRows(): void {
+		const state = this.store.snapshot;
+		const from = this.from.value ? new Date(`${this.from.value}T00:00:00`).getTime() : -Infinity;
+		const end = this.to.value ? new Date(`${this.to.value}T00:00:00`) : null; end?.setDate(end.getDate() + 1);
+		this.matching = from < (end?.getTime() ?? Infinity) ? analyzeTime(state.entries, from, end?.getTime() ?? Infinity, "", this.search.value).visible.map(row => row.entry).filter(entry => matchesTimeCategory(entry.type, this.source.value)) : [];
+		const ids = new Set(this.matching.map(entry => entry.id)); this.selected = new Set([...this.selected].filter(id => ids.has(id)));
+		this.count.setText(`${this.selected.size} / ${this.matching.length}`); this.move.disabled = !this.selected.size;
+		this.selectAll.checked = !!this.matching.length && this.selected.size === this.matching.length; this.selectAll.indeterminate = !!this.selected.size && !this.selectAll.checked;
+		this.rows.empty();
+		if (!this.matching.length) this.rows.createDiv({ cls: "tg-time-empty", text: t("No time entries in this range") });
+		for (const entry of this.matching.slice(0, this.limit)) {
+			const row = this.rows.createEl("label", { cls: "tg-time-batch-row" });
+			const checkbox = row.createEl("input", { attr: { type: "checkbox", "aria-label": entry.description || timeTypeLabel(entry.type) } }); checkbox.checked = this.selected.has(entry.id);
+			checkbox.addEventListener("change", () => { if (checkbox.checked) this.selected.add(entry.id); else this.selected.delete(entry.id); this.count.setText(`${this.selected.size} / ${this.matching.length}`); this.move.disabled = !this.selected.size; this.selectAll.checked = this.selected.size === this.matching.length; this.selectAll.indeterminate = !!this.selected.size && !this.selectAll.checked; });
+			const text = row.createDiv(); text.createDiv({ text: entry.description || t("No description") }); text.createEl("small", { text: `${timeTypeLabel(entry.type)} · ${new Date(entry.start).toLocaleString()} – ${new Date(entry.end).toLocaleString()}` });
+			row.createEl("strong", { text: formatDuration(Date.parse(entry.end) - Date.parse(entry.start)) });
+		}
+		if (this.matching.length > this.limit) action(this.rows, t("Show more records"), "chevron-down", () => { this.limit += 100; this.renderRows(); });
+	}
+	onunload(): void { this.containerEl.remove(); }
+}

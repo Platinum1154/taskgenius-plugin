@@ -878,6 +878,13 @@ button.fluent-new-task-btn:hover {
 	min-height: 44px;
 }
 
+.is-mobile .fluent-navigation-item,
+.is-mobile .fluent-project-item {
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+}
+
 /* Adjust main container on mobile when drawer is open */
 .drawer-open .tg-fluent-main-container {
 	pointer-events: none;
