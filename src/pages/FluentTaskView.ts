@@ -12,8 +12,6 @@ import {
 } from "@/components/features/fluent/components/FluentTopNavigation";
 import { FluentTaskViewState, ErrorContext } from "@/types/fluent-types";
 import {
-	onWorkspaceSwitched,
-	onWorkspaceOverridesSaved,
 	onSidebarSelectionChanged,
 } from "@/components/features/fluent/events/ui-event";
 import { Events, on } from "@/dataflow/events/Events";
@@ -27,7 +25,7 @@ import { FluentDataManager } from "@/components/features/fluent/managers/FluentD
 import { FluentLayoutManager } from "@/components/features/fluent/managers/FluentLayoutManager";
 import { FluentComponentManager } from "@/components/features/fluent/managers/FluentComponentManager";
 import { FluentGestureManager } from "@/components/features/fluent/managers/FluentGestureManager";
-import { FluentWorkspaceStateManager } from "@/components/features/fluent/managers/FluentWorkspaceStateManager";
+import { ViewStatePersistence } from "@/components/features/fluent/managers/ViewStatePersistence";
 import { FluentActionHandlers } from "@/components/features/fluent/managers/FluentActionHandlers";
 import { TaskSelectionManager } from "@/components/features/task/selection/TaskSelectionManager";
 import { getViewSettingOrDefault } from "@/common/setting-definition";
@@ -65,7 +63,7 @@ export class FluentTaskView extends ItemView {
 	private layoutManager: FluentLayoutManager;
 	private componentManager: FluentComponentManager;
 	private gestureManager: FluentGestureManager;
-	private workspaceStateManager: FluentWorkspaceStateManager;
+	private viewStatePersistence: ViewStatePersistence;
 	private actionHandlers: FluentActionHandlers;
 	private selectionManager: TaskSelectionManager;
 
@@ -98,17 +96,17 @@ export class FluentTaskView extends ItemView {
 	private activeTaskPresetId: string | null = null;
 
 	private loadedFilterKey = "";
-	private viewFilterKey(): string { return `${this.workspaceId}:${this.currentViewId}`; }
+	private viewFilterKey(): string { return this.currentViewId; }
 	private saveViewFilters(): void {
 		if (this.isInitializing || this.loadedFilterKey !== this.viewFilterKey()) return;
-		const all = this.app.loadLocalStorage("task-genius-view-filters-v2") || {};
-		all[this.viewFilterKey()] = structuredClone({ presetId: this.activeTaskPresetId, filters: this.viewState.filters, advanced: this.liveFilterState, project: this.viewState.selectedProject });
-		this.app.saveLocalStorage("task-genius-view-filters-v2", all);
+		const all = this.app.loadLocalStorage("task-genius-view-filters-v3") || {};
+		all[this.viewFilterKey()] = structuredClone({ presetId: this.activeTaskPresetId, filters: this.viewState.filters, advanced: this.liveFilterState, project: this.viewState.selectedProject, viewMode: this.viewState.viewMode });
+		this.app.saveLocalStorage("task-genius-view-filters-v3", all);
 	}
 	private restoreViewFilters(): void {
 		const key = this.viewFilterKey();
-		const legacy = this.plugin.workspaceManager?.getEffectiveSettings(this.workspaceId)?.fluentFilterState?.[this.currentViewId];
-		const stored = this.app.loadLocalStorage("task-genius-view-filters-v2")?.[key] || (legacy ? { filters: legacy.filters, advanced: legacy.advancedFilter, project: legacy.selectedProject } : undefined);
+		const legacy = (this.plugin.settings as any).fluentFilterState?.[this.currentViewId];
+		const stored = this.app.loadLocalStorage("task-genius-view-filters-v3")?.[key] || (legacy ? { filters: legacy.filters, advanced: legacy.advancedFilter, project: legacy.selectedProject } : undefined);
 		this.loadedFilterKey = key;
 		this.activeTaskPresetId = stored?.presetId && savedTaskFilters(this.plugin.settings.taskFilter?.presetTaskFilters).some(preset => preset.id === stored.presetId) ? stored.presetId : null;
 		this.activeTaskPreset = null;
@@ -142,8 +140,7 @@ export class FluentTaskView extends ItemView {
 		this.tasks = this.plugin.preloadedTasks || [];
 
 		// Initialize workspace ID
-		this.workspaceId =
-			plugin.workspaceManager?.getActiveWorkspace().id || "";
+		this.workspaceId = "";
 		this.viewState.currentWorkspace = this.workspaceId;
 	}
 
@@ -231,7 +228,7 @@ export class FluentTaskView extends ItemView {
 
 			// Persist and update header UI
 			this.saveViewFilters();
-			this.workspaceStateManager.saveFilterStateToWorkspace();
+			this.viewStatePersistence.saveFilterState();
 			this.layoutManager.updateActionButtons();
 
 			// Apply filters and update view
@@ -373,26 +370,14 @@ export class FluentTaskView extends ItemView {
 				console.log("[Task Genius] Restoring workspace state...");
 			}
 
-			const savedWorkspaceId =
-				this.workspaceStateManager.getSavedWorkspaceId();
-			if (savedWorkspaceId && savedWorkspaceId !== this.workspaceId) {
-				this.workspaceId = savedWorkspaceId;
-				this.viewState.currentWorkspace = savedWorkspaceId;
-				if (this.DEBUG_MODE) {
-					console.log(
-						`[Task Genius] Restored workspace ID: ${savedWorkspaceId}`
-					);
-				}
-			}
-
 			// Apply workspace settings and restore filter state
-			await this.workspaceStateManager.applyWorkspaceSettings();
+			await this.viewStatePersistence.applySettings();
 			const restored =
-				this.workspaceStateManager.restoreFilterStateFromWorkspace();
+				this.viewStatePersistence.restoreFilterState();
 			if (restored?.activeViewId) {
 				this.currentViewId = restored.activeViewId === "review" ? "projects" : restored.activeViewId === "rewards" ? "points" : restored.activeViewId;
 			}
-			this.workspaceStateManager.syncFilterState(restored, {
+			this.viewStatePersistence.syncFilterState(restored, {
 				setLiveFilterState: (state) => {
 					this.liveFilterState = state;
 					this.app.saveLocalStorage(
@@ -667,7 +652,7 @@ export class FluentTaskView extends ItemView {
 				this.recordViewModeForView(viewId, nextMode);
 				this.topNavigation?.setViewMode(nextMode);
 				this.updateView();
-				this.workspaceStateManager.saveFilterStateToWorkspace();
+				this.viewStatePersistence.saveFilterState();
 			},
 			onSearchQueryChanged: (query) => {
 				this.viewState.searchQuery = query;
@@ -755,7 +740,7 @@ export class FluentTaskView extends ItemView {
 					);
 					this.updateView();
 				}
-				this.workspaceStateManager.saveFilterStateToWorkspace();
+				this.viewStatePersistence.saveFilterState();
 			},
 			onViewModeChanged: (mode) => {
 				this.viewState.viewMode = mode;
@@ -765,14 +750,14 @@ export class FluentTaskView extends ItemView {
 				}
 				this.updateView();
 				// Save to workspace
-				this.workspaceStateManager.saveFilterStateToWorkspace();
+				this.viewStatePersistence.saveFilterState();
 			},
 
 		});
 		this.addChild(this.actionHandlers);
 
-		// 3. FluentWorkspaceStateManager - State persistence
-		this.workspaceStateManager = new FluentWorkspaceStateManager(
+		// 3. ViewStatePersistence - State persistence
+		this.viewStatePersistence = new ViewStatePersistence(
 			this.app,
 			this.plugin,
 			() => this.workspaceId,
@@ -786,7 +771,7 @@ export class FluentTaskView extends ItemView {
 			() => this.currentFilterState,
 			() => this.liveFilterState
 		);
-		this.addChild(this.workspaceStateManager);
+		this.addChild(this.viewStatePersistence);
 
 		// 4. TaskSelectionManager - Multi-selection and bulk operations
 		this.selectionManager = new TaskSelectionManager(
@@ -1023,111 +1008,12 @@ export class FluentTaskView extends ItemView {
 		this.registerEvent(this.app.workspace.on("task-genius:view-config-changed", () => {
 			void this.refreshSettings().catch(error => console.error("Task Genius view settings refresh", error));
 		}));
-		// Workspace switch event
-		if (this.plugin.workspaceManager) {
-			this.registerEvent(
-				onWorkspaceSwitched(this.app, async (payload) => {
-					if (payload.workspaceId !== this.workspaceId) {
-						this.saveViewFilters();
-						// Save current workspace state immediately (before switching)
-						const snapshot =
-							this.workspaceStateManager.captureFilterStateSnapshot();
-						if (snapshot) {
-							await this.workspaceStateManager.saveFilterStateImmediately(
-								snapshot
-							);
-						}
-
-						// Switch to new workspace
-						this.workspaceId = payload.workspaceId;
-						this.viewState.currentWorkspace = payload.workspaceId;
-
-						// Apply new workspace settings
-						await this.workspaceStateManager.applyWorkspaceSettings();
-
-						// Restore filter state (includes activeViewId)
-						const restored =
-							this.workspaceStateManager.restoreFilterStateFromWorkspace();
-						if (restored?.activeViewId) {
-							this.currentViewId = restored.activeViewId === "review" ? "projects" : restored.activeViewId === "rewards" ? "points" : restored.activeViewId;
-						}
-						this.workspaceStateManager.syncFilterState(restored, {
-							setLiveFilterState: (state) => {
-								this.liveFilterState = state;
-								this.app.saveLocalStorage(
-									"task-genius-view-filter",
-									state || null
-								);
-							},
-							setCurrentFilterState: (state) => {
-								this.currentFilterState = state;
-							},
-							setViewPreferences: ({
-								filters,
-								selectedProject,
-								viewMode,
-								clearSearch,
-							}) => {
-								this.viewState.filters = filters;
-								this.viewState.selectedProject =
-									selectedProject;
-								const normalizedMode = (() => {
-									const availableModes =
-										this.componentManager?.getAvailableModesForView(
-											this.currentViewId,
-											selectedProject
-										) ?? [];
-									if (
-										availableModes.length > 0 &&
-										!availableModes.includes(viewMode)
-									) {
-										return this.ensureViewModeForView(
-											this.currentViewId
-										);
-									}
-									return viewMode;
-								})();
-								this.viewState.viewMode = normalizedMode;
-								this.recordViewModeForView(
-									this.currentViewId,
-									normalizedMode
-								);
-								this.topNavigation?.setViewMode(normalizedMode);
-								if (clearSearch) {
-									this.viewState.searchQuery = "";
-									this.viewState.filterInputValue = "";
-								}
-							},
-							onAfterSync: () => {
-								this.restoreViewFilters();
-								this.layoutManager?.updateActionButtons();
-							},
-						});
-
-						// Reload tasks
-						await this.dataManager.loadTasks();
-					}
-				})
-			);
-
-			// Workspace overrides saved event
-			this.registerEvent(
-				onWorkspaceOverridesSaved(this.app, async (payload) => {
-					if (payload.workspaceId === this.workspaceId) {
-						await this.workspaceStateManager.applyWorkspaceSettings();
-						await this.dataManager.loadTasks();
-					}
-				})
-			);
-
-			// Settings changed event (skip for filter state changes)
-			this.registerEvent(
+		this.registerEvent(
 				on(this.app, Events.SETTINGS_CHANGED, async () => {
 					// Reload on settings change (unless caused by filter state save)
 					await this.dataManager.loadTasks();
 				})
 			);
-		}
 
 		// Listen for filter change events (with debouncing to prevent flickering)
 		this.registerEvent(
@@ -1143,7 +1029,7 @@ export class FluentTaskView extends ItemView {
 		if (this.useSideLeaves()) {
 			this.registerEvent(
 				onSidebarSelectionChanged(this.app, (payload) => {
-					if (payload.workspaceId === this.workspaceId) {
+					{
 						if (
 							payload.selectionType === "view" &&
 							payload.selectionId
@@ -1155,7 +1041,7 @@ export class FluentTaskView extends ItemView {
 								this.tasks
 							);
 							this.updateView();
-							this.workspaceStateManager.saveFilterStateToWorkspace();
+							this.viewStatePersistence.saveFilterState();
 						}
 						if (
 							payload.selectionType === "project" &&
@@ -1298,7 +1184,7 @@ export class FluentTaskView extends ItemView {
 
 		this.saveViewFilters();
 		// Save the cleared filter state to workspace
-		this.workspaceStateManager.saveFilterStateToWorkspace();
+		this.viewStatePersistence.saveFilterState();
 
 		// Broadcast filter change to ensure UI components update
 		this.app.workspace.trigger("task-genius:filter-changed", {
@@ -1361,7 +1247,7 @@ export class FluentTaskView extends ItemView {
 		console.log("[Task Genius] onClose started");
 
 		// Save workspace layout before closing
-		this.workspaceStateManager.saveWorkspaceLayout();
+		this.viewStatePersistence.saveLayout();
 
 		// Exit selection mode
 		if (this.selectionManager.isSelectionMode) {

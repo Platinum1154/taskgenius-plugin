@@ -166,7 +166,7 @@ export class TimeCalendar extends Component {
 					if ((gap.endMinute - gap.startMinute) / 60 * this.hourHeight >= 26) block.createSpan({ text: `${t("Unrecorded time")} · ${formatDuration(gap.end - gap.start)}` });
 				}
 			}
-			const segments = layoutDayEntries(this.allEntries(), this.days[index], Math.max(15, 20 / this.hourHeight * 60));
+			const segments = layoutDayEntries(this.allEntries(), this.days[index], Math.max(15, 36 / this.hourHeight * 60));
 			const total = segments.filter(segment => segment.entry.id !== this.active?.id).reduce((sum, segment) => sum + segment.end - segment.start, 0);
 			this.totals[index].setText(formatDuration(total));
 			for (const segment of segments) {
@@ -192,7 +192,7 @@ export class TimeCalendar extends Component {
 				block.toggleClass("is-short", (segment.endMinute - segment.startMinute) / 60 * this.hourHeight < 34);
 				block.toggleClass("is-compact", (segment.endMinute - segment.startMinute) / 60 * this.hourHeight < 56);
 				block.style.top = `${segment.startMinute / 60 * this.hourHeight}px`;
-				block.style.height = `${Math.max(20, (segment.endMinute - segment.startMinute) / 60 * this.hourHeight)}px`;
+				block.style.height = `${Math.max(36, (segment.endMinute - segment.startMinute) / 60 * this.hourHeight)}px`;
 				block.style.left = `calc(${segment.lane / segment.lanes * 100}% + 3px)`;
 				block.style.width = `calc(${100 / segment.lanes}% - 6px)`;
 				block.style.setProperty("--time-block-color", typeColor(segment.entry.type));

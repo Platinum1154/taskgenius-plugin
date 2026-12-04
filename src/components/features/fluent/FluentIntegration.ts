@@ -160,18 +160,10 @@ export class FluentIntegration {
 			};
 		}
 
-		// Default workspace configuration
-		if (!this.plugin.settings.fluentView.workspaces) {
-			this.plugin.settings.fluentView.workspaces = [
-				{ id: "default", name: t("Default"), color: "#3498db" },
-			];
-		}
 
 		// Default Fluent configuration
 		if (this.plugin.settings.fluentView.fluentConfig === undefined) {
 			this.plugin.settings.fluentView.fluentConfig = {
-				enableWorkspaces: true,
-				defaultWorkspace: "default",
 				maxOtherViewsBeforeOverflow: 5,
 			};
 		}

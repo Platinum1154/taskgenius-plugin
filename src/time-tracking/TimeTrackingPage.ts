@@ -5,6 +5,7 @@ import { analyzeTime, formatDuration, localDateTime, localDay, matchesTimeCatego
 import { TimeTrackingStore } from "./store";
 import { createCategorySelect, fillCategorySelect, timeTypeLabel } from "./categories";
 import { TimeCategoryManager } from "./TimeCategoryManager";
+import { renderTimeRecordGroups, TimeRecordDisplay, timeRecordControls, timeRecordText } from "./record-display";
 import "./time-tracking.css";
 
 function button(parent: HTMLElement, label: string, icon: string, action: () => void, cls = ""): HTMLButtonElement {
@@ -113,9 +114,10 @@ export class TimeTrackingPage extends Component {
 	private fromInput: HTMLInputElement;
 	private toInput: HTMLInputElement;
 	private reportMinute = -1;
+	private display: TimeRecordDisplay;
 
 	constructor(private app: App, private store: TimeTrackingStore, parent: HTMLElement) {
-		super(); this.containerEl = parent.createDiv({ cls: "tg-time-page" });
+		super(); this.display = new TimeRecordDisplay(app, "analysis"); this.containerEl = parent.createDiv({ cls: "tg-time-page" });
 	}
 	onload(): void {
 		const timer = this.containerEl.createEl("form", { cls: "tg-time-timer" });
@@ -321,24 +323,21 @@ export class TimeTrackingPage extends Component {
 			if (report.gaps.length > this.visibleLimit) button(this.recordsEl, t("Show more records"), "chevron-down", () => { this.visibleLimit += 100; this.renderReport(false); });
 			return;
 		}
+		timeRecordControls(this.recordsEl, this.display, () => this.renderReport(false));
 		if (!report.visible.length) { this.recordsEl.createDiv({ cls: "tg-time-empty", text: t("No time entries in this range") }); return; }
-		let day = "";
-		for (const { entry, duration } of report.visible.slice(0, this.visibleLimit)) {
-			const entryDay = localDay(Date.parse(entry.start));
-			if (entryDay !== day) { day = entryDay; this.recordsEl.createEl("h4", { cls: "tg-time-day-heading", text: day }); }
-			const row = this.recordsEl.createDiv({ cls: "tg-time-entry" }); row.style.setProperty("--time-type-color", typeColor(entry.type));
-			const text = row.createDiv({ cls: "tg-time-entry-text" }); text.createDiv({ cls: "tg-time-entry-description", text: entry.description || t("No description") });
-			text.createSpan({ cls: "tg-time-entry-type", text: timeTypeLabel(entry.type) });
+		const more = renderTimeRecordGroups(this.recordsEl, report.visible, this.display, this.visibleLimit, () => this.renderReport(false), (parent, { entry, duration }) => {
+			const row = parent.createDiv({ cls: "tg-time-entry" }); row.style.setProperty("--time-type-color", typeColor(entry.type));
+			timeRecordText(row, entry);
 			const period = row.createDiv({ cls: "tg-time-entry-period" });
 			const start = new Date(entry.start), end = new Date(entry.end);
-			period.createSpan({ text: `${start.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} – ${localDay(start) !== localDay(end) ? `${localDay(end)} ` : ""}${end.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` });
+			period.createSpan({ text: `${this.display.preferences.groupBy !== "date" ? localDay(start) + " " : ""}${start.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} – ${localDay(start) !== localDay(end) ? `${localDay(end)} ` : ""}${end.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` });
 			period.createEl("strong", { text: formatDuration(duration, duration < 60000), attr: { title: t("Duration within selected range") } });
 			const actions = row.createDiv({ cls: "tg-time-entry-actions" });
 			button(actions, t("Continue recording"), "play", () => void this.run(() => this.store.start(entry.type, entry.description, Date.now(), true)));
 			button(actions, t("Edit"), "pencil", () => new TimeEntryModal(this.app, this.store, entry).open());
 			button(actions, t("Delete"), "trash-2", () => new DeleteTimeEntryModal(this.app, this.store, entry).open());
-		}
-		if (report.visible.length > this.visibleLimit) button(this.recordsEl, t("Show more records"), "chevron-down", () => { this.visibleLimit += 100; this.renderReport(false); });
+		});
+		if (more) button(this.recordsEl, t("Show more records"), "chevron-down", () => { this.visibleLimit += 100; this.renderReport(false); });
 	}
 	private async exportCsv(): Promise<void> {
 		try {

@@ -623,12 +623,12 @@ test('dragging a project persists its drop order rather than assigning a task pr
  assert.equal(changed,true);assert.deepEqual(manager.list().sort((a,b)=>a.order-b.order).map(p=>p.name),['C','A','B']);e.close();
 });
 
-test('view filters restore independent presets, advanced rules and workspace scope after reopening',()=>{
+test('view filters restore independent presets and advanced rules without workspace partitioning',()=>{
  const e=environment(),view=Object.create(FluentTaskView.prototype);Object.assign(view,{app:e.app,plugin:e.plugin,workspaceId:'one',currentViewId:'inbox',isInitializing:false,viewState:{filters:{}},activeTaskPreset:null,topNavigation:{setActivePreset(id){this.id=id;}}});
  view.restoreViewFilters();view.activeTaskPresetId='builtin-completed';view.liveFilterState={rootCondition:'all',filterGroups:[{id:'due',filters:[]}]};view.saveViewFilters();
  view.currentViewId='calendar';view.restoreViewFilters();assert.equal(view.activeTaskPresetId,null);assert.equal(view.liveFilterState,null);view.activeTaskPresetId='builtin-todo';view.saveViewFilters();
  view.currentViewId='inbox';view.restoreViewFilters();assert.equal(view.activeTaskPresetId,'builtin-completed');assert.equal(view.liveFilterState.filterGroups[0].id,'due');
- view.workspaceId='two';view.restoreViewFilters();assert.equal(view.activeTaskPresetId,null);view.workspaceId='one';view.loadedFilterKey='';view.restoreViewFilters();assert.equal(view.topNavigation.id,'builtin-completed');e.close();
+ view.workspaceId='retired-context';view.restoreViewFilters();assert.equal(view.activeTaskPresetId,'builtin-completed');view.loadedFilterKey='';view.restoreViewFilters();assert.equal(view.topNavigation.id,'builtin-completed');assert.ok(e.app.loadLocalStorage('task-genius-view-filters-v3').inbox);e.close();
 });
 
 test('native date/time selectors support a date only, explicit midnight, and clearing',()=>{

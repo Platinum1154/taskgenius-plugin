@@ -189,8 +189,7 @@ export class CalendarComponent extends Component {
 		if (this.isCustomView(this.currentViewMode)) {
 			const customConfig = this.getCustomViewConfig(this.currentViewMode);
 			const hiddenCalendarViews =
-				this.plugin.workspaceManager?.getActiveWorkspace()?.settings
-					?.hiddenModules?.calendarViews || [];
+				[] as string[];
 
 			if (
 				!customConfig ||
@@ -529,8 +528,7 @@ export class CalendarComponent extends Component {
 
 		// Get hidden calendar views from active workspace
 		const hiddenCalendarViews =
-			this.plugin.workspaceManager?.getActiveWorkspace()?.settings
-				?.hiddenModules?.calendarViews || [];
+			[] as string[];
 
 		return customViews
 			.filter((v) => v.enabled && !hiddenCalendarViews.includes(v.id))
@@ -615,8 +613,7 @@ export class CalendarComponent extends Component {
 
 		// Check workspace hidden modules
 		const hiddenCalendarViews =
-			this.plugin.workspaceManager?.getActiveWorkspace()?.settings
-				?.hiddenModules?.calendarViews || [];
+			[] as string[];
 		if (hiddenCalendarViews.includes(viewId)) {
 			// View is hidden in this workspace, fallback to month view
 			this.currentViewMode = "month";

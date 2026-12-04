@@ -7,6 +7,8 @@
 
 import type { TaskProgressBarSettings, StatusCycle } from "@/common/setting-definition";
 import { t } from "@/translations/helper";
+import type { App } from "obsidian";
+import { retireTaskWorkspaces } from "./retire-task-workspaces";
 
 /**
  * Migrates legacy single-cycle configuration to multi-cycle format
@@ -50,7 +52,8 @@ export function migrateToMultiCycle(settings: TaskProgressBarSettings): void {
  *
  * @param settings - The plugin settings object
  */
-export function migrateSettings(settings: TaskProgressBarSettings): void {
+export function migrateSettings(settings: TaskProgressBarSettings, app?: App): void {
+	retireTaskWorkspaces(settings, app);
 	// Retire task-coupled timer preferences without touching old local timer records.
 	delete (settings as unknown as Record<string, unknown>).taskTimer;
 	if (settings.quickCapture) delete (settings.quickCapture as unknown as Record<string, unknown>).autoStartTimer;

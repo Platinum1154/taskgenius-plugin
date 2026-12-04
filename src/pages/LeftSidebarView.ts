@@ -42,7 +42,6 @@ export class LeftSidebarView extends ItemView {
 					selectionType: "view",
 					selectionId: viewId,
 					source: "left",
-					workspaceId: this.plugin.workspaceManager?.getActiveWorkspace().id,
 				});
 			},
 			// Emit project-based filtering
@@ -51,7 +50,6 @@ export class LeftSidebarView extends ItemView {
 					selectionType: "project",
 					selectionId: projectId,
 					source: "left",
-					workspaceId: this.plugin.workspaceManager?.getActiveWorkspace().id,
 				});
 			},
 			false
@@ -61,8 +59,6 @@ export class LeftSidebarView extends ItemView {
 		// Sync active highlight when main view changes (ignore events from left to prevent echo)
 		this.registerEvent(
 			onSidebarSelectionChanged(this.app, (payload) => {
-				const activeId = this.plugin.workspaceManager?.getActiveWorkspace().id;
-				if (payload.workspaceId && activeId && payload.workspaceId !== activeId) return;
 				if (payload.selectionType === "view" && payload.selectionId && payload.source === "main") {
 					this.sidebar?.setActiveItem(payload.selectionId);
 				}

@@ -62,6 +62,10 @@ jobs:
             - name: Release
               uses: softprops/action-gh-release@v2
               with:
+                  # Keep already published BRAT files available while adding
+                  # the zip; deleting/replacing them creates a missing-file window.
+                  overwrite_files: false
+                  fail_on_unmatched_files: true
                   files: |
                       dist/main.js
                       dist/styles.css
@@ -70,3 +74,18 @@ jobs:
                   generate_release_notes: true
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+            - name: Verify BRAT release assets
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                  gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${GITHUB_REF_NAME}" > release-assets.json
+                  node --input-type=module -e '
+                    import fs from "node:fs";
+                    const release = JSON.parse(fs.readFileSync("release-assets.json", "utf8"));
+                    for (const name of ["main.js", "styles.css", "manifest.json"]) {
+                      const asset = release.assets.find(item => item.name === name);
+                      if (!asset || asset.state !== "uploaded" || asset.size <= 0) throw new Error(`Missing BRAT asset: ${name}`);
+                    }
+                    console.log("BRAT installation assets verified");
+                  '

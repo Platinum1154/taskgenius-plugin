@@ -137,7 +137,6 @@ import {
 	setPriorityAtCursor,
 } from "./utils/task/curosr-priority-utils";
 import { QuickCaptureSuggest } from "@/editor-extensions/autocomplete/task-metadata-suggest";
-import { WorkspaceManager } from "@/components/features/fluent/managers/WorkspaceManager";
 import {
 	CHANGELOG_VIEW_TYPE,
 	ChangelogView,
@@ -212,7 +211,6 @@ export default class TaskProgressBarPlugin extends Plugin {
 	settingTab: TaskProgressBarSettingTab;
 
 	// Workspace manager instance
-	workspaceManager?: WorkspaceManager;
 
 	// Task Genius Icon manager instance
 	taskGeniusIconManager: TaskGeniusIconManager;
@@ -282,8 +280,6 @@ export default class TaskProgressBarPlugin extends Plugin {
 		// Initialize global suggest manager
 		this.globalSuggestManager = new SuggestManager(this.app, this);
 
-		this.workspaceManager = new WorkspaceManager(this);
-		this.workspaceManager.ensureDefaultWorkspaceInvariant();
 
 		// Initialize URI handler
 		this.uriHandler = new ObsidianUriHandler(this);
@@ -1735,7 +1731,7 @@ export default class TaskProgressBarPlugin extends Plugin {
 		} catch {}
 
 		// Migrate settings to new formats
-		migrateSettings(this.settings);
+		migrateSettings(this.settings, this.app);
 		this.settings.enableIndexer = true;
 		if (this.settings.fileFilter?.scopeControls) this.settings.fileFilter.scopeControls.inlineTasksEnabled = true;
 		if ((this.settings.interfaceRevision || 0) < 9134) {

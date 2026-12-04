@@ -7,7 +7,6 @@ import { getEffectiveProject } from "@/utils/task/task-operations";
 import { EditProjectModal } from "./ProjectPopover";
 import type { CustomProject } from "@/common/setting-definition";
 import { t } from "@/translations/helper";
-import { onWorkspaceSwitched } from "@/components/features/fluent/events/ui-event";
 import { Events, on } from "@/dataflow/events/Events";
 import {
 	ProjectFileManager,
@@ -97,13 +96,6 @@ export class ProjectList extends Component {
 		await this.loadProjects();
 		if (this.disposed) return;
 
-		// Listen for workspace switches to refresh the project list
-		this.registerEvent(
-			onWorkspaceSwitched(this.plugin.app, () => {
-				// Debounce the refresh to allow tasks to load in the new workspace
-				this.refreshWithDelay();
-			}),
-		);
 
 		// Refresh when dataflow cache becomes ready or updates
 		this.registerEvent(

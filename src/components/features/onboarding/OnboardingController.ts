@@ -159,7 +159,7 @@ export class OnboardingController {
 				break;
 
 			case OnboardingStep.FLUENT_OVERVIEW:
-				nextStep = OnboardingStep.FLUENT_WS_SELECTOR;
+				nextStep = OnboardingStep.FLUENT_MAIN_NAV;
 				break;
 			case OnboardingStep.FLUENT_WS_SELECTOR:
 				nextStep = OnboardingStep.FLUENT_MAIN_NAV;
@@ -252,7 +252,7 @@ export class OnboardingController {
 				prevStep = OnboardingStep.FLUENT_OVERVIEW;
 				break;
 			case OnboardingStep.FLUENT_MAIN_NAV:
-				prevStep = OnboardingStep.FLUENT_WS_SELECTOR;
+				prevStep = OnboardingStep.FLUENT_OVERVIEW;
 				break;
 			case OnboardingStep.FLUENT_PROJECTS:
 				prevStep = OnboardingStep.FLUENT_MAIN_NAV;

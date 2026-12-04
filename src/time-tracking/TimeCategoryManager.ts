@@ -3,6 +3,7 @@ import { t } from "@/translations/helper";
 import { analyzeTime, categoryPath, formatDuration, matchesTimeCategory, newTimeId, TimeCategory, TimeEntry } from "./model";
 import { createCategorySelect, fillCategorySelect, timeTypeLabel } from "./categories";
 import { TimeTrackingStore } from "./store";
+import { renderTimeRecordGroups, TimeRecordDisplay, timeRecordControls, timeRecordText } from "./record-display";
 
 function action(parent: HTMLElement, label: string, icon: string, run: () => void): HTMLButtonElement {
 	const button = parent.createEl("button", { attr: { type: "button", "aria-label": label } });
@@ -84,9 +85,16 @@ export class TimeCategoryManager extends Component {
 	private matching: TimeEntry[] = [];
 	private limit = 100;
 	private signature = "";
-	constructor(private app: App, private store: TimeTrackingStore, parent: HTMLElement) { super(); this.containerEl = parent.createDiv({ cls: "tg-time-categories-panel", attr: { role: "tabpanel" } }); }
+	private display: TimeRecordDisplay;
+	private catalogToggle: HTMLButtonElement;
+	constructor(private app: App, private store: TimeTrackingStore, parent: HTMLElement) { super(); this.display = new TimeRecordDisplay(app, "batch"); this.containerEl = parent.createDiv({ cls: "tg-time-categories-panel", attr: { role: "tabpanel" } }); }
 	onload(): void {
 		const header = this.containerEl.createDiv({ cls: "tg-time-catalog-heading" }); header.createEl("h3", { text: t("Time categories") });
+		this.catalogToggle = action(header, t("Collapse category catalog"), "chevrons-up-down", () => { this.display.preferences.catalogClosed = !this.display.preferences.catalogClosed; this.display.save(); this.render(true); });
+		const sort = header.createEl("select", { attr: { "aria-label": t("Sort time categories") } });
+		for (const [value, label] of [["manual", "Original category order"], ["name", "Category name"], ["count", "Most records first"]]) sort.createEl("option", { attr: { value }, text: t(label) });
+		sort.value = this.display.preferences.catalogSort;
+		this.registerDomEvent(sort, "change", () => { this.display.preferences.catalogSort = sort.value as "manual" | "name" | "count"; this.display.save(); this.render(true); });
 		action(header, t("Add time category"), "plus", () => new TimeCategoryEditModal(this.app, this.store).open());
 		this.catalog = this.containerEl.createDiv({ cls: "tg-time-catalog" });
 		this.containerEl.createEl("h3", { text: t("Batch organize time records") });
@@ -108,19 +116,33 @@ export class TimeCategoryManager extends Component {
 		this.rows = this.containerEl.createDiv({ cls: "tg-time-batch-rows" });
 		this.register(this.store.subscribe(() => this.render())); this.render();
 	}
-	private render(): void {
+	private render(force = false): void {
 		const state = this.store.snapshot, signature = JSON.stringify(state);
-		if (signature === this.signature) return; this.signature = signature;
+		if (!force && signature === this.signature) return; this.signature = signature;
 		fillCategorySelect(this.source, state, this.source.value, true); fillCategorySelect(this.destination, state, this.destination.value);
 		this.catalog.empty();
 		const categories = state.categories || [];
+		this.catalog.toggle(!this.display.preferences.catalogClosed);
+		this.catalogToggle.setAttribute("aria-expanded", String(!this.display.preferences.catalogClosed));
+		this.catalogToggle.setAttribute("aria-label", t(this.display.preferences.catalogClosed ? "Expand category catalog" : "Collapse category catalog"));
+		this.catalogToggle.querySelector("span:last-child")!.setText(t(this.display.preferences.catalogClosed ? "Expand category catalog" : "Collapse category catalog"));
 		if (!categories.length) this.catalog.createDiv({ cls: "tg-time-empty", text: t("Add categories here, then choose them when recording") });
-		for (const root of categories.filter(item => item.parentId === null)) for (const item of [root, ...categories.filter(row => row.parentId === root.id)]) {
-			const path = categoryPath(item, categories), row = this.catalog.createDiv({ cls: `tg-time-category-row${item.parentId ? " is-child" : ""}` });
+		const count = (item: TimeCategory) => state.entries.filter(entry => matchesTimeCategory(entry.type, categoryPath(item, categories))).length;
+		const sorted = (items: TimeCategory[]) => [...items].sort((a, b) => this.display.preferences.catalogSort === "name" ? a.name.localeCompare(b.name, undefined, { numeric: true }) : this.display.preferences.catalogSort === "count" ? count(b) - count(a) || a.name.localeCompare(b.name) : 0);
+		for (const root of sorted(categories.filter(item => item.parentId === null))) {
+		const children = sorted(categories.filter(item => item.parentId === root.id));
+		for (const item of [root, ...(this.display.isCollapsed(`catalog:${root.id}`) ? [] : children)]) {
+			const row = this.catalog.createDiv({ cls: `tg-time-category-row${item.parentId ? " is-child" : ""}` });
+			if (item === root && children.length) {
+				const fold = action(row, root.name, this.display.isCollapsed(`catalog:${root.id}`) ? "chevron-right" : "chevron-down", () => { this.display.toggle(`catalog:${root.id}`); this.render(true); });
+				fold.addClass("tg-time-category-fold"); fold.setAttribute("aria-expanded", String(!this.display.isCollapsed(`catalog:${root.id}`)));
+				fold.querySelector("span:last-child")!.remove();
+			}
 			row.createSpan({ cls: "tg-time-category-name", text: item.parentId ? `↳ ${item.name}` : item.name });
-			row.createSpan({ text: `${state.entries.filter(entry => matchesTimeCategory(entry.type, path)).length} ${t("Recorded periods")}` });
+			row.createSpan({ text: `${count(item)} ${t("Recorded periods")}` });
 			action(row, t("Edit time category"), "pencil", () => new TimeCategoryEditModal(this.app, this.store, item).open());
 			action(row, t("Remove time category"), "trash-2", () => new TimeCategoryEditModal(this.app, this.store, item, true).open());
+		}
 		}
 		this.renderRows();
 	}
@@ -137,15 +159,16 @@ export class TimeCategoryManager extends Component {
 		this.count.setText(`${this.selected.size} / ${this.matching.length}`); this.move.disabled = !this.selected.size;
 		this.selectAll.checked = !!this.matching.length && this.selected.size === this.matching.length; this.selectAll.indeterminate = !!this.selected.size && !this.selectAll.checked;
 		this.rows.empty();
+		timeRecordControls(this.rows, this.display, () => this.renderRows());
 		if (!this.matching.length) this.rows.createDiv({ cls: "tg-time-empty", text: t("No time entries in this range") });
-		for (const entry of this.matching.slice(0, this.limit)) {
-			const row = this.rows.createEl("label", { cls: "tg-time-batch-row" });
+		const more = renderTimeRecordGroups(this.rows, this.matching.map(entry => ({ entry, duration: Date.parse(entry.end) - Date.parse(entry.start) })), this.display, this.limit, () => this.renderRows(), (parent, { entry }) => {
+			const row = parent.createEl("label", { cls: "tg-time-batch-row" });
 			const checkbox = row.createEl("input", { attr: { type: "checkbox", "aria-label": entry.description || timeTypeLabel(entry.type) } }); checkbox.checked = this.selected.has(entry.id);
 			checkbox.addEventListener("change", () => { if (checkbox.checked) this.selected.add(entry.id); else this.selected.delete(entry.id); this.count.setText(`${this.selected.size} / ${this.matching.length}`); this.move.disabled = !this.selected.size; this.selectAll.checked = this.selected.size === this.matching.length; this.selectAll.indeterminate = !!this.selected.size && !this.selectAll.checked; });
-			const text = row.createDiv(); text.createDiv({ text: entry.description || t("No description") }); text.createEl("small", { text: `${timeTypeLabel(entry.type)} · ${new Date(entry.start).toLocaleString()} – ${new Date(entry.end).toLocaleString()}` });
+			timeRecordText(row, entry, true);
 			row.createEl("strong", { text: formatDuration(Date.parse(entry.end) - Date.parse(entry.start)) });
-		}
-		if (this.matching.length > this.limit) action(this.rows, t("Show more records"), "chevron-down", () => { this.limit += 100; this.renderRows(); });
+		});
+		if (more) action(this.rows, t("Show more records"), "chevron-down", () => { this.limit += 100; this.renderRows(); });
 	}
 	onunload(): void { this.containerEl.remove(); }
 }
