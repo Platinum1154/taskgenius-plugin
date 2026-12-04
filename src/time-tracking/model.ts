@@ -22,7 +22,7 @@ export interface TimeTrackingState {
 	active: ActiveTimeEntry | null;
 }
 
-export interface TimeCategory { id: string; name: string; parentId: string | null; }
+export interface TimeCategory { id: string; name: string; parentId: string | null; color?: string; }
 export const UNRECORDED_TIME = "__tg_unrecorded__";
 export const UNCATEGORIZED_TIME = "__tg_uncategorized__";
 
@@ -36,6 +36,7 @@ export function validateCategories(categories: TimeCategory[]): void {
 		if (!category || !text(category.id) || !category.id || ids.has(category.id) || !text(category.name) || !category.name.trim()
 			|| (category.parentId !== null && !text(category.parentId))) throw new Error("Invalid time categories");
 		ids.add(category.id);
+		if (category.color !== undefined && !/^#[0-9a-f]{6}$/i.test(category.color)) throw new Error("Invalid category color");
 	}
 	for (const category of categories) {
 		const parent = categories.find(item => item.id === category.parentId);
@@ -134,6 +135,29 @@ export function typeColor(type: string): string {
 	let hash = 0;
 	for (const letter of type) hash = (Math.imul(hash, 31) + letter.codePointAt(0)!) | 0;
 	return palette[(hash >>> 0) % palette.length];
+}
+
+/** Children inherit their parent's chosen color unless they have their own. */
+export function categoryColor(type: string, categories: TimeCategory[] = []): string {
+	if (type === UNRECORDED_TIME) return "#858b93";
+	const category = categories.find(item => categoryPath(item, categories) === type);
+	const parent = category && categories.find(item => item.id === category.parentId);
+	return category?.color || parent?.color || typeColor(parent?.name || type);
+}
+
+export function dailyCategoryTotals(entries: TimeEntry[], from: number, to: number): Array<{ day: string; total: number; types: Array<[string, number]> }> {
+	const days = new Map<string, Map<string, number>>();
+	for (const entry of entries) {
+		let cursor = Math.max(Date.parse(entry.start), from);
+		const end = Math.min(Date.parse(entry.end), to);
+		while (cursor < end) {
+			const day = localDay(cursor), next = new Date(cursor); next.setHours(24, 0, 0, 0);
+			const stop = Math.min(end, next.getTime());
+			if (!days.has(day)) days.set(day, new Map());
+			const types = days.get(day)!; types.set(entry.type, (types.get(entry.type) || 0) + stop - cursor); cursor = stop;
+		}
+	}
+	return [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, types]) => ({ day, total: [...types.values()].reduce((a, b) => a + b, 0), types: [...types].sort(([a], [b]) => a.localeCompare(b)) }));
 }
 
 export function formatDuration(milliseconds: number, seconds = false): string {

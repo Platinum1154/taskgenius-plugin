@@ -16,6 +16,9 @@ export function renderTimeTrackingSettingTab(tab: TaskProgressBarSettingTab, con
 			catch (error) { new Notice(t(error instanceof Error ? error.message as Parameters<typeof t>[0] : "Time entry was not saved")); }
 			finally { button.setDisabled(false); }
 		}));
+	for (const [id, label] of [["time-categories", "Time categories"], ["time-records", "Batch organize time records"]]) {
+		new Setting(container).setName(t(label)).addButton(button => button.setButtonText(t("Open")).onClick(() => tab.switchToTab(id)));
+	}
 	new Setting(container)
 		.setName(t("Open time tracking"))
 		.setDesc(t("Start a timer, add a past period or review how your time was spent"))

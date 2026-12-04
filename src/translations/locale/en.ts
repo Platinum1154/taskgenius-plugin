@@ -3518,6 +3518,10 @@ const translations = {
 	"Use native side panes": "Use native side panes",
 	"Use Obsidian side panes for the navigation panel": "Use Obsidian side panes for the navigation panel",
 	"Choose your interface style and navigation layout": "Choose your interface style and navigation layout",
+	"Category color": "Category color",
+	"Use default color": "Use default color",
+	"Invalid category color": "Invalid category color",
+	"Time distribution": "Time distribution",
 };
 
 export default translations;

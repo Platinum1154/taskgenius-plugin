@@ -1,11 +1,11 @@
 import { TimeCalendar } from "./TimeCalendar";
 import { App, Component, Modal, Menu, Notice, setIcon } from "obsidian";
 import { t } from "@/translations/helper";
-import { analyzeTime, formatDuration, localDateTime, localDay, matchesTimeCategory, newTimeId, TimeEntry, TimeRange, timeRange, timeEntriesCsv, typeColor, unrecordedIntervals, UNRECORDED_TIME } from "./model";
+import { analyzeTime, formatDuration, localDateTime, localDay, matchesTimeCategory, newTimeId, TimeEntry, TimeRange, timeRange, timeEntriesCsv, categoryColor, unrecordedIntervals, UNRECORDED_TIME } from "./model";
 import { TimeTrackingStore } from "./store";
 import { createCategorySelect, fillCategorySelect, timeTypeLabel } from "./categories";
-import { TimeCategoryManager } from "./TimeCategoryManager";
-import { renderTimeRecordGroups, TimeRecordDisplay, timeRecordControls, timeRecordText } from "./record-display";
+import { renderTimeCharts } from "./analysis-charts";
+import { DisplayRow, renderTimeRecordGroups, TimeRecordDisplay, timeRecordControls, timeRecordText } from "./record-display";
 import "./time-tracking.css";
 
 function button(parent: HTMLElement, label: string, icon: string, action: () => void, cls = ""): HTMLButtonElement {
@@ -81,6 +81,38 @@ class DeleteTimeEntryModal extends Modal {
 	onClose(): void { this.contentEl.empty(); }
 }
 
+/** Details are opened from a chart rather than permanently duplicating the calendar. */
+export class TimeRecordDetailsModal extends Modal {
+	private display: TimeRecordDisplay;
+	private unsubscribe?: () => void;
+	private limit = 100;
+	constructor(app: App, private store: TimeTrackingStore, private heading: string, private select: () => DisplayRow[]) { super(app); this.display = new TimeRecordDisplay(app, "details"); }
+	onOpen(): void {
+		this.modalEl.addClass("tg-time-details-modal"); this.setTitle(this.heading);
+		this.unsubscribe = this.store.subscribe(() => this.render()); this.render();
+	}
+	private render(): void {
+		this.contentEl.empty(); const rows = this.select();
+		this.contentEl.createDiv({ cls: "tg-time-detail-total", text: `${rows.length} ${t("Recorded periods")} · ${formatDuration(rows.reduce((sum, row) => sum + row.duration, 0))}` });
+		timeRecordControls(this.contentEl, this.display, () => this.render());
+		if (!rows.length) this.contentEl.createDiv({ cls: "tg-time-empty", text: t("No time entries in this range") });
+		const more = renderTimeRecordGroups(this.contentEl, rows, this.display, this.limit, () => this.render(), (parent, { entry, duration }) => {
+			const row = parent.createDiv({ cls: "tg-time-entry" }); row.style.setProperty("--time-type-color", categoryColor(entry.type, this.store.snapshot.categories));
+			timeRecordText(row, entry, true);
+			row.createEl("strong", { text: formatDuration(duration, duration < 60000), attr: { title: t("Duration within selected range") } });
+			const actions = row.createDiv({ cls: "tg-time-entry-actions" });
+			if (entry.type === UNRECORDED_TIME) button(actions, t("Add time entry"), "plus", () => new TimeEntryModal(this.app, this.store, undefined, { start: entry.start, end: entry.end }).open());
+			else {
+				button(actions, t("Continue recording"), "play", () => { void this.store.start(entry.type, entry.description, Date.now(), true).catch(error => new Notice(t(error.message))); });
+				button(actions, t("Edit"), "pencil", () => new TimeEntryModal(this.app, this.store, entry).open());
+				button(actions, t("Delete"), "trash-2", () => new DeleteTimeEntryModal(this.app, this.store, entry).open());
+			}
+		});
+		if (more) button(this.contentEl, t("Show more records"), "chevron-down", () => { this.limit += 100; this.render(); });
+	}
+	onClose(): void { this.unsubscribe?.(); this.unsubscribe = undefined; this.contentEl.empty(); }
+}
+
 export class TimeTrackingPage extends Component {
 	public containerEl: HTMLElement;
 	private typeEl: HTMLSelectElement;
@@ -92,7 +124,6 @@ export class TimeTrackingPage extends Component {
 	private stopButton: HTMLButtonElement;
 	private errorEl: HTMLElement;
 	private reportEl: HTMLElement;
-	private recordsEl: HTMLElement;
 	private range: TimeRange = "week";
 	private from = localDay(Date.now());
 	private to = localDay(Date.now());
@@ -104,20 +135,17 @@ export class TimeTrackingPage extends Component {
 	private entriesSignature = "";
 	private disposed = false;
 	private reportDay = localDay(Date.now());
-	private visibleLimit = 100;
 	private calendar: TimeCalendar;
-	private tab: "calendar" | "analysis" | "categories" = "calendar";
-	private categoryManager: TimeCategoryManager;
+	private tab: "calendar" | "analysis" = "calendar";
 	private analysisPanel: HTMLElement;
 	private tabButtons = new Map<string, HTMLButtonElement>();
 	private rangeSelect: HTMLSelectElement;
 	private fromInput: HTMLInputElement;
 	private toInput: HTMLInputElement;
 	private reportMinute = -1;
-	private display: TimeRecordDisplay;
 
 	constructor(private app: App, private store: TimeTrackingStore, parent: HTMLElement) {
-		super(); this.display = new TimeRecordDisplay(app, "analysis"); this.containerEl = parent.createDiv({ cls: "tg-time-page" });
+		super(); this.containerEl = parent.createDiv({ cls: "tg-time-page" });
 	}
 	onload(): void {
 		const timer = this.containerEl.createEl("form", { cls: "tg-time-timer" });
@@ -138,9 +166,9 @@ export class TimeTrackingPage extends Component {
 		this.errorEl = this.containerEl.createDiv({ cls: "tg-time-error", attr: { role: "alert" } });
 		const filters = this.containerEl.createDiv({ cls: "tg-time-filters tg-time-modebar" });
 		const tabs = filters.createDiv({ cls: "tg-time-view-tabs", attr: { role: "tablist", "aria-label": t("Time tracking") } });
-		for (const [id, label] of [["calendar", "Time calendar"], ["analysis", "Time analysis"], ["categories", "Time categories"]] as const) {
-			const tab = button(tabs, t(label), id === "calendar" ? "calendar-days" : id === "categories" ? "folder-tree" : "chart-no-axes-combined", () => this.activateTab(id));
-			tab.querySelector("span:last-child")!.setText(t(id === "calendar" ? "Calendar" : id === "analysis" ? "Analysis" : "Time category manager"));
+		for (const [id, label] of [["calendar", "Time calendar"], ["analysis", "Time analysis"]] as const) {
+			const tab = button(tabs, t(label), id === "calendar" ? "calendar-days" : "chart-no-axes-combined", () => this.activateTab(id));
+			tab.querySelector("span:last-child")!.setText(t(id === "calendar" ? "Calendar" : "Analysis"));
 			tab.setAttribute("role", "tab"); this.tabButtons.set(id, tab);
 		}
 		const analysisControls = filters.createDiv({ cls: "tg-time-analysis-controls" });
@@ -172,8 +200,6 @@ export class TimeTrackingPage extends Component {
 		this.addChild(this.calendar);
 		this.analysisPanel = this.containerEl.createDiv({ cls: "tg-time-analysis-panel", attr: { role: "tabpanel" } });
 		this.reportEl = this.analysisPanel.createDiv({ cls: "tg-time-report" });
-		this.recordsEl = this.analysisPanel.createDiv({ cls: "tg-time-records" });
-		this.categoryManager = this.addChild(new TimeCategoryManager(this.app, this.store, this.containerEl));
 		this.activateTab("calendar");
 		this.register(this.store.subscribe(() => this.render()));
 		this.registerInterval(window.setInterval(() => {
@@ -183,8 +209,8 @@ export class TimeTrackingPage extends Component {
 		}, 1000));
 		this.render(); void this.store.refresh().catch(() => {});
 	}
-	setSearchQuery(query: string): void { if (this.globalQuery === query) return; this.globalQuery = query; this.categoryManager?.setSearchQuery(query); if (this.reportEl) { this.syncCalendar(); this.renderReport(); } }
-	private activateTab(tab: "calendar" | "analysis" | "categories"): void {
+	setSearchQuery(query: string): void { if (this.globalQuery === query) return; this.globalQuery = query; if (this.reportEl) { this.syncCalendar(); this.renderReport(); } }
+	private activateTab(tab: "calendar" | "analysis"): void {
 		if (tab === "analysis" && this.tab === "calendar") {
 			const [from, to] = this.calendar.getRange();
 			this.range = "custom"; this.from = localDay(from); this.to = localDay(to - 1);
@@ -193,8 +219,6 @@ export class TimeTrackingPage extends Component {
 		}
 		this.tab = tab; this.containerEl.dataset.timeTab = tab;
 		this.calendar.containerEl.toggle(tab === "calendar"); this.analysisPanel.toggle(tab === "analysis");
-		this.categoryManager.containerEl.toggle(tab === "categories");
-		this.containerEl.querySelectorAll<HTMLElement>(".tg-time-modebar > :not(.tg-time-view-tabs)").forEach(element => element.toggle(tab !== "categories"));
 		for (const [id, button] of this.tabButtons) { button.toggleClass("is-active", id === tab); button.setAttribute("aria-selected", String(id === tab)); }
 		if (tab === "analysis") this.renderReport();
 	}
@@ -202,7 +226,7 @@ export class TimeTrackingPage extends Component {
 		if (!this.calendar) return;
 		const state = this.store.snapshot, query = this.globalQuery.trim().toLocaleLowerCase();
 		const matches = (entry: { type: string; description: string }) => matchesTimeCategory(entry.type, this.category) && (!query || `${entry.type} ${entry.description}`.toLocaleLowerCase().includes(query));
-		this.calendar.setEntries(state.entries.filter(matches), state.active && matches(state.active) ? state.active : null, state.entries, state.active, !query && (!this.category || this.category === UNRECORDED_TIME));
+		this.calendar.setEntries(state.entries.filter(matches), state.active && matches(state.active) ? state.active : null, state.entries, state.active, !query && (!this.category || this.category === UNRECORDED_TIME), Object.fromEntries(state.types.map(type => [type, categoryColor(type, state.categories)])));
 	}
 	private selectedRange(): [number, number] { return this.tab !== "analysis" ? this.calendar.getRange() : timeRange(this.range, Date.now(), this.from, this.to); }
 	private fields() { return { type: this.typeEl.value, description: this.descriptionEl.value }; }
@@ -268,7 +292,7 @@ export class TimeTrackingPage extends Component {
 		this.timerHint.setText(t(active?.status === "paused" ? "Paused. The saved period excludes your break" : "Pause saves this period. Resume starts a new period"));
 		this.syncCalendar();
 		this.updateClock(); this.renderButtons();
-		const entriesSignature = JSON.stringify([state.entries, active?.status, active?.start]);
+		const entriesSignature = JSON.stringify([state.entries, state.categories, active?.status, active?.start]);
 		if (this.entriesSignature !== entriesSignature || previousCategory !== this.category) {
 			this.entriesSignature = entriesSignature;
 			this.renderReport(false);
@@ -281,10 +305,9 @@ export class TimeTrackingPage extends Component {
 		const gaps = !this.globalQuery && (!this.category || this.category === UNRECORDED_TIME) ? unrecordedIntervals(state.entries, state.active, from, to) : [];
 		return { ...report, gaps, unrecorded: gaps.reduce((sum, [a, b]) => sum + b - a, 0) };
 	}
-	private renderReport(resetLimit = true): void {
+	private renderReport(_resetLimit = true): void {
 		if (this.tab !== "analysis") return;
-		if (resetLimit) this.visibleLimit = 100;
-		this.reportEl.empty(); this.recordsEl.empty();
+		this.reportEl.empty();
 		let report: ReturnType<TimeTrackingPage["analysis"]>;
 		try { report = this.analysis(); }
 		catch { this.reportEl.createDiv({ cls: "tg-time-empty", text: t("Choose a valid date range") }); return; }
@@ -293,51 +316,21 @@ export class TimeTrackingPage extends Component {
 			const card = summary.createDiv(); card.createSpan({ text: label }); card.createEl("strong", { text: value });
 		}
 		if (!this.category || this.category === UNRECORDED_TIME) { const card = summary.createDiv(); card.createSpan({ text: t("Unrecorded time") }); card.createEl("strong", { text: formatDuration(report.unrecorded) }); }
-		const charts = this.reportEl.createDiv({ cls: "tg-time-charts" });
-		const types = charts.createDiv({ cls: "tg-time-chart" }); types.createEl("h3", { text: t("Time by type") });
-		if (!report.byType.length && !report.unrecorded) types.createDiv({ cls: "tg-time-empty", text: t("No time entries in this range") });
-		const typeTotals: Array<[string, number]> = [...report.byType, ...(report.unrecorded ? [[UNRECORDED_TIME, report.unrecorded] as [string, number]] : [])];
-		for (const [type, duration] of typeTotals) {
-			const row = types.createDiv({ cls: "tg-time-type-summary" });
-			const label = row.createDiv(); label.createSpan({ text: type === UNRECORDED_TIME ? t("Unrecorded time") : timeTypeLabel(type) }); label.createSpan({ text: `${formatDuration(duration)} · ${Math.round(duration / (report.total + report.unrecorded) * 100)}%` });
-			const track = row.createDiv({ cls: "tg-time-bar-track" }); const bar = track.createDiv({ cls: "tg-time-bar" });
-			bar.style.width = `${duration / (report.total + report.unrecorded) * 100}%`; bar.style.backgroundColor = type === UNRECORDED_TIME ? "var(--text-faint)" : typeColor(type);
-		}
-		const days = charts.createDiv({ cls: "tg-time-chart" }); days.createEl("h3", { text: t("Daily time") });
-		const histogram = days.createDiv({ cls: "tg-time-histogram" });
-		const max = Math.max(1, ...report.byDay.map(([, duration]) => duration));
-		for (const [date, duration] of report.byDay) {
-			const col = histogram.createDiv({ cls: "tg-time-day" }); col.title = `${date} · ${formatDuration(duration)}`;
-			col.createSpan({ cls: "tg-time-day-total", text: formatDuration(duration) });
-			const track = col.createDiv({ cls: "tg-time-day-track" }); const bar = track.createDiv({ cls: "tg-time-day-bar" }); bar.style.height = `${duration / max * 100}%`;
-			col.createSpan({ text: date.slice(5) });
-		}
-		const heading = this.recordsEl.createDiv({ cls: "tg-time-records-title" }); heading.createEl("h3", { text: t(this.category === UNRECORDED_TIME ? "Unrecorded time" : "Time entries") });
-		if (this.category !== UNRECORDED_TIME) heading.createSpan({ text: t("Analysis includes saved periods only") });
-		if (this.category === UNRECORDED_TIME) {
-			this.recordsEl.createEl("p", { cls: "tg-time-hint", text: t("Unrecorded time excludes future time and running timers. It is not saved as a record") });
-			for (const [start, end] of report.gaps.slice(0, this.visibleLimit)) {
-				const row = this.recordsEl.createDiv({ cls: "tg-time-entry" }); row.createDiv({ cls: "tg-time-entry-text", text: `${new Date(start).toLocaleString()} – ${new Date(end).toLocaleString()}` });
-				row.createEl("strong", { text: formatDuration(end - start) }); button(row, t("Add time entry"), "plus", () => new TimeEntryModal(this.app, this.store, undefined, { start: new Date(start).toISOString(), end: new Date(end).toISOString() }).open());
-			}
-			if (report.gaps.length > this.visibleLimit) button(this.recordsEl, t("Show more records"), "chevron-down", () => { this.visibleLimit += 100; this.renderReport(false); });
-			return;
-		}
-		timeRecordControls(this.recordsEl, this.display, () => this.renderReport(false));
-		if (!report.visible.length) { this.recordsEl.createDiv({ cls: "tg-time-empty", text: t("No time entries in this range") }); return; }
-		const more = renderTimeRecordGroups(this.recordsEl, report.visible, this.display, this.visibleLimit, () => this.renderReport(false), (parent, { entry, duration }) => {
-			const row = parent.createDiv({ cls: "tg-time-entry" }); row.style.setProperty("--time-type-color", typeColor(entry.type));
-			timeRecordText(row, entry);
-			const period = row.createDiv({ cls: "tg-time-entry-period" });
-			const start = new Date(entry.start), end = new Date(entry.end);
-			period.createSpan({ text: `${this.display.preferences.groupBy !== "date" ? localDay(start) + " " : ""}${start.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} – ${localDay(start) !== localDay(end) ? `${localDay(end)} ` : ""}${end.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` });
-			period.createEl("strong", { text: formatDuration(duration, duration < 60000), attr: { title: t("Duration within selected range") } });
-			const actions = row.createDiv({ cls: "tg-time-entry-actions" });
-			button(actions, t("Continue recording"), "play", () => void this.run(() => this.store.start(entry.type, entry.description, Date.now(), true)));
-			button(actions, t("Edit"), "pencil", () => new TimeEntryModal(this.app, this.store, entry).open());
-			button(actions, t("Delete"), "trash-2", () => new DeleteTimeEntryModal(this.app, this.store, entry).open());
+		const [from, to] = this.selectedRange(), categories = this.store.snapshot.categories || [];
+		const totals: Array<[string, number]> = [...report.byType, ...(report.unrecorded ? [[UNRECORDED_TIME, report.unrecorded] as [string, number]] : [])];
+		const gapEntries = report.gaps.map(([a, b]) => ({ id: `gap-${a}`, start: new Date(a).toISOString(), end: new Date(b).toISOString(), type: UNRECORDED_TIME, description: "" }));
+		const category = this.category, query = this.globalQuery;
+		renderTimeCharts(this.reportEl, totals, category === UNRECORDED_TIME ? gapEntries : report.visible.map(row => row.entry), categories, from, to, (type, day, includeChildren) => {
+			const start = day ? Math.max(from, new Date(`${day}T00:00:00`).getTime()) : from;
+			const next = day ? new Date(`${day}T00:00:00`) : null; next?.setDate(next.getDate() + 1);
+			const end = Math.min(to, next?.getTime() ?? to);
+			const name = type === undefined ? t("Time entries") : type === UNRECORDED_TIME ? t("Unrecorded time") : timeTypeLabel(type);
+			new TimeRecordDetailsModal(this.app, this.store, `${name}${day ? ` · ${day}` : ""}`, () => {
+				const state = this.store.snapshot;
+				if (type === UNRECORDED_TIME || category === UNRECORDED_TIME) return unrecordedIntervals(state.entries, state.active, start, end).map(([a, b]) => ({ entry: { id: `gap-${a}`, start: new Date(a).toISOString(), end: new Date(b).toISOString(), type: UNRECORDED_TIME, description: "" }, duration: b - a }));
+				return analyzeTime(state.entries.filter(entry => matchesTimeCategory(entry.type, category) && (type === undefined || (includeChildren && type ? matchesTimeCategory(entry.type, type) : entry.type === type))), start, end, "", query).visible;
+			}).open();
 		});
-		if (more) button(this.recordsEl, t("Show more records"), "chevron-down", () => { this.visibleLimit += 100; this.renderReport(false); });
 	}
 	private async exportCsv(): Promise<void> {
 		try {

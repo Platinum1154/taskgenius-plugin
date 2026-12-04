@@ -17,13 +17,13 @@ export interface TimeDisplayPreferences {
 export class TimeRecordDisplay {
 	readonly preferences: TimeDisplayPreferences;
 	private key: string;
-	constructor(private app: App, scope: "analysis" | "batch") {
+	constructor(private app: App, scope: "analysis" | "batch" | "details") {
 		this.key = `task-genius-time-display:${scope}`;
 		let saved: Partial<TimeDisplayPreferences> = {};
 		try { const value = app.loadLocalStorage?.(this.key); if (value && typeof value === "object") saved = value; } catch { /* Default display remains usable. */ }
 		this.preferences = {
 			sort: ["newest", "oldest", "longest", "shortest", "category"].includes(saved.sort || "") ? saved.sort! : "newest",
-			groupBy: ["none", "date", "category"].includes(saved.groupBy || "") ? saved.groupBy! : scope === "analysis" ? "date" : "none",
+			groupBy: ["none", "date", "category"].includes(saved.groupBy || "") ? saved.groupBy! : scope !== "batch" ? "date" : "none",
 			collapsed: Array.isArray(saved.collapsed) ? saved.collapsed.filter((key): key is string => typeof key === "string") : [],
 			catalogSort: ["manual", "name", "count"].includes(saved.catalogSort || "") ? saved.catalogSort! : "manual",
 			catalogClosed: saved.catalogClosed === true,

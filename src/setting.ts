@@ -43,6 +43,7 @@ import { renderFileFilterSettingsTab } from "./components/features/settings/tabs
 import { SettingsSearchComponent } from "./components//features/settings/components/SettingsSearchComponent";
 import { renderMcpIntegrationSettingsTab } from "./components/features/settings/tabs/McpIntegrationSettingsTab";
 import { IframeModal } from "@/components/ui/modals/IframeModal";
+import { TimeCategoryManager } from "./time-tracking/TimeCategoryManager";
 import { renderTimeTrackingSettingTab } from "./components/features/settings/tabs/TimeTrackingSettingsTab";
 import { renderBasesSettingsTab } from "./components/features/settings/tabs/BasesSettingsTab";
 
@@ -54,6 +55,7 @@ export class TaskProgressBarSettingTab extends PluginSettingTab {
 	private debouncedApplyNotifications: () => void;
 	private searchComponent: SettingsSearchComponent | null = null;
 	private pointsSettingsDashboard?: PointsDashboard;
+	private timeSettingsPanels: TimeCategoryManager[] = [];
 
 	// Tabs management
 	private currentTab: string = "general";
@@ -157,6 +159,9 @@ export class TaskProgressBarSettingTab extends PluginSettingTab {
 			icon: "timer",
 			category: "workflow",
 		},
+
+		{ id: "time-categories", name: settingsText("Time categories"), icon: "folder-tree", category: "workflow" },
+		{ id: "time-records", name: settingsText("Batch organize time records"), icon: "list-filter", category: "workflow" },
 
 		{
 			id: "timeline-sidebar",
@@ -589,6 +594,8 @@ export class TaskProgressBarSettingTab extends PluginSettingTab {
 	}
 
 	display(): void {
+		for (const panel of this.timeSettingsPanels) panel.unload();
+		this.timeSettingsPanels = [];
 		this.pointsSettingsDashboard?.unload();
 		this.pointsSettingsDashboard = undefined;
 		const { containerEl } = this;
@@ -634,6 +641,10 @@ export class TaskProgressBarSettingTab extends PluginSettingTab {
 		// Independent time tracking
 		const timeTrackingSection = this.createTabSection("time-tracking");
 		this.displayTimeTrackingSettings(timeTrackingSection);
+		for (const [id, mode] of [["time-categories", "catalog"], ["time-records", "records"]] as const) {
+			const panel = new TimeCategoryManager(this.app, this.plugin.timeTrackingStore, this.createTabSection(id), mode);
+			this.timeSettingsPanels.push(panel); panel.load();
+		}
 
 
 		// Timeline Sidebar Tab
@@ -871,6 +882,8 @@ export class TaskProgressBarSettingTab extends PluginSettingTab {
 	}
 
 	hide(): void {
+		for (const panel of this.timeSettingsPanels) panel.unload();
+		this.timeSettingsPanels = [];
 		this.pointsSettingsDashboard?.unload();
 		this.pointsSettingsDashboard = undefined;
 	}

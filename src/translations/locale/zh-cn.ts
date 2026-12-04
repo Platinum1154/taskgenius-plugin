@@ -3335,6 +3335,10 @@ const translations = {
 	"Use native side panes": "使用原生侧栏布局",
 	"Use Obsidian side panes for the navigation panel": "使用 Obsidian 原生侧栏显示导航面板",
 	"Choose your interface style and navigation layout": "选择界面风格和导航布局",
+	"Category color": "分类颜色",
+	"Use default color": "使用默认颜色",
+	"Invalid category color": "分类颜色无效",
+	"Time distribution": "时间分布",
 };
 
 export default translations;
