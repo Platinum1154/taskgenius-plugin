@@ -152,6 +152,11 @@ test('structured searches and saved filters apply the same include and exclude r
  state.activeTaskPreset={includeCompleted:true,includeInProgress:true,includeAbandoned:true,includeNotStarted:true,includePlanned:true,includeParentTasks:false,includeChildTasks:false,includeSiblingTasks:false,advancedFilterQuery:'project:Writing',filterMode:'EXCLUDE'};
  assert.deepEqual(manager.applyFilters(rows).map(item=>item.id),['other']);e.close();
 });
+
+test('compact phone view menu retains list/tree/kanban/calendar actions without repeated same-mode changes',()=>{
+ const e=environment(),root=document.body.createDiv(),changes=[],nav=new TopNavigation(root,e.plugin,()=>{},mode=>changes.push(mode),()=>{},()=>{},()=>{});
+ root.querySelector('.tg-phone-view-switcher').click();assert.equal(Menu.last.items.length,4);Menu.last.items.find(item=>item.title==='Tree').callback();assert.deepEqual(changes,['tree']);root.querySelector('.tg-phone-view-switcher').click();Menu.last.items.find(item=>item.title==='Tree').callback();assert.deepEqual(changes,['tree']);nav.unload();e.close();
+});
 test('table views receive the filtered task list rather than rebuilding from all tasks',()=>{
  const e=environment(),root=document.body.createDiv();let received=null;
  const manager=new FluentComponentManager(e.app,e.plugin,root,{addChild:child=>child},{});

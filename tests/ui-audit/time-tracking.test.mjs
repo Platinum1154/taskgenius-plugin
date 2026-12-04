@@ -16,7 +16,7 @@ const yaml = require(yamlPath);
 const directory = await mkdtemp(path.join(tmpdir(), 'tg-independent-time-'));
 after(() => rm(directory, {recursive:true, force:true}));
 await build({
- stdin:{contents:`export * from './src/time-tracking/model';export * from './src/time-tracking/analysis-charts';export * from './src/time-tracking/record-display';export * from './src/time-tracking/calendar-model';export * from './src/time-tracking/TimeCalendar';export * from './src/time-tracking/store';export * from './src/time-tracking/TimeTrackingPage';export * from './src/time-tracking/TimeCategoryManager';export * from './src/utils/retire-task-workspaces';export * from './src/components/features/fluent/managers/ViewStatePersistence';export {migrateSettings} from './src/utils/settings-migration';export * from './tests/ui-audit/fixture.mjs';`,resolveDir:process.cwd(),loader:'ts'},
+ stdin:{contents:`export {renderTimeTrackingSettingTab} from './src/components/features/settings/tabs/TimeTrackingSettingsTab';export * from './src/time-tracking/model';export * from './src/time-tracking/analysis-charts';export * from './src/time-tracking/record-display';export * from './src/time-tracking/calendar-model';export * from './src/time-tracking/TimeCalendar';export * from './src/time-tracking/store';export * from './src/time-tracking/TimeTrackingPage';export * from './src/time-tracking/TimeCategoryManager';export * from './src/utils/retire-task-workspaces';export * from './src/components/features/fluent/managers/ViewStatePersistence';export {migrateSettings} from './src/utils/settings-migration';export * from './tests/ui-audit/fixture.mjs';`,resolveDir:process.cwd(),loader:'ts'},
  bundle:true,format:'esm',platform:'node',outfile:path.join(directory,'time.mjs'),loader:{'.css':'empty'},logLevel:'silent',alias:{'@':path.resolve('src'),'moment':createRequire(require.resolve('obsidian/package.json')).resolve('moment')},
  plugins:[{name:'time-test-host',setup(builder){
   builder.onResolve({filter:/^obsidian$/},()=>({path:'host',namespace:'time-host'}));
@@ -24,7 +24,7 @@ await build({
   builder.onLoad({filter:/translations[\\/]helper\.ts$/},()=>({contents:'export const t = text => text;'}));
  }}],
 });
-const {TimeCategoryManager, TimeRecordDetailsModal, categoryColor, dailyCategoryTotals, pieCategoryTotals, TimeTrackingStore, TimeTrackingPage, TimeEntryModal, TimeCategoryEditModal, MoveTimeEntriesModal, TimeRecordDisplay, sortTimeRecords, retireTaskWorkspaces, ViewStatePersistence, categoryPath, unrecordedIntervals, UNRECORDED_TIME, UNCATEGORIZED_TIME, matchesTimeCategory, analyzeTime, timeRange, localDay, timeEntriesCsv, readTimeState, emptyTimeState, TIME_TRACKING_KEY, newTimeId, migrateSettings, vaultFixture, TFile, TimeCalendar, calendarDays, layoutDayEntries, moveCalendarEntry, resizeCalendarEntry, calendarRange} = await import(pathToFileURL(path.join(directory,'time.mjs')));
+const {renderTimeTrackingSettingTab, TimeCategoryManager, TimeRecordDetailsModal, categoryColor, dailyCategoryTotals, pieCategoryTotals, TimeTrackingStore, TimeTrackingPage, TimeEntryModal, TimeCategoryEditModal, MoveTimeEntriesModal, TimeRecordDisplay, sortTimeRecords, retireTaskWorkspaces, ViewStatePersistence, categoryPath, unrecordedIntervals, UNRECORDED_TIME, UNCATEGORIZED_TIME, matchesTimeCategory, analyzeTime, timeRange, localDay, timeEntriesCsv, readTimeState, emptyTimeState, TIME_TRACKING_KEY, newTimeId, migrateSettings, vaultFixture, TFile, TimeCalendar, calendarDays, layoutDayEntries, moveCalendarEntry, resizeCalendarEntry, calendarRange} = await import(pathToFileURL(path.join(directory,'time.mjs')));
 
 function environment() {
  const dom = new JSDOM('<body></body>',{url:'https://obsidian.invalid',pretendToBeVisual:true});
@@ -373,6 +373,59 @@ test('the main page defaults to a time grid and exposes analysis on its own tab'
   page.tabButtons.get('analysis').click();assert.equal(page.containerEl.dataset.timeTab,'analysis');assert.equal(page.calendar.containerEl.hidden,true);assert.ok(page.reportEl.querySelector('.tg-time-summary'));
   page.tabButtons.get('calendar').click();assert.equal(page.containerEl.dataset.timeTab,'calendar');
  }finally{page?.unload();e.close();}
+});
+
+test('manual category moves preserve whole parent branches, child order, colors and recorded periods',async()=>{
+ const e=environment();try{
+  const add=c=>e.store.saveCategory(c,e.store.snapshot.categories);await add({id:'a',name:'A',parentId:null,color:'#123456'});await add({id:'b',name:'B',parentId:'a'});await add({id:'c',name:'C',parentId:'a'});await add({id:'d',name:'D',parentId:null});
+  const original=entry(1000,61000,'A / B');await e.store.saveEntry(original);await e.store.start('A / C','Running',100000);const active=e.store.snapshot.active;
+  await e.store.moveCategory('d','up',e.store.snapshot.categories);assert.deepEqual(e.store.snapshot.categories.map(c=>c.id),['d','a','b','c']);
+  await e.store.moveCategory('c','up',e.store.snapshot.categories);assert.deepEqual(e.store.snapshot.categories.map(c=>c.id),['d','a','c','b']);assert.deepEqual(e.store.snapshot.entries,[original]);assert.deepEqual(e.store.snapshot.active,active);assert.equal(e.store.snapshot.categories.find(c=>c.id==='a').color,'#123456');
+  const stale=e.store.snapshot.categories;await e.store.moveCategory('a','up',stale);await assert.rejects(e.store.moveCategory('b','up',stale),/Categories changed/);
+  const reopened=new TimeTrackingStore(e.app,e.settings);await reopened.refresh();assert.deepEqual(reopened.snapshot.categories.map(c=>c.id),['a','c','b','d']);reopened.unload();
+ }finally{e.close();}
+});
+
+test('manual order buttons move categories within their level and stay disabled at boundaries',async()=>{
+ const e=environment();try{
+  await e.store.saveCategory({id:'a',name:'A',parentId:null},[]);await e.store.saveCategory({id:'b',name:'B',parentId:null},e.store.snapshot.categories);
+  const panel=e.openSettings('catalog');assert.equal(panel.catalog.querySelector('[aria-label="Move category up: A"]').disabled,true);panel.catalog.querySelector('[aria-label="Move category up: B"]').click();await flush();assert.deepEqual(e.store.snapshot.types,['B','A']);
+ }finally{e.close();}
+});
+
+test('analysis remembers custom dates across tab changes and reopening, including range presets',async()=>{
+ const e=environment();let first,second;try{
+  first=new TimeTrackingPage(e.app,e.store,document.body);first.onload();await flush();first.activateTab('analysis');first.rangeSelect.value='custom';first.rangeSelect.dispatchEvent(new window.Event('change'));
+  first.fromInput.value='2026-11-01';first.fromInput.dispatchEvent(new window.Event('change'));first.toInput.value='2026-11-15';first.toInput.dispatchEvent(new window.Event('change'));
+  first.activateTab('calendar');first.calendar.navigate(1);first.activateTab('analysis');assert.equal(first.from,'2026-11-01');assert.equal(first.to,'2026-11-15');first.unload();first=null;
+  second=new TimeTrackingPage(e.app,e.store,document.body);second.onload();await flush();second.activateTab('analysis');assert.equal(second.range,'custom');assert.equal(second.fromInput.value,'2026-11-01');assert.equal(second.toInput.value,'2026-11-15');assert.equal(second.containerEl.querySelector('.tg-time-custom-range').hidden,false);
+  second.rangeSelect.value='month';second.rangeSelect.dispatchEvent(new window.Event('change'));second.unload();second=null;const third=new TimeTrackingPage(e.app,e.store,document.body);third.onload();assert.equal(third.range,'month');third.unload();
+ }finally{first?.unload();second?.unload();e.close();}
+});
+
+test('invalid analysis dates never overwrite the last usable range and malformed preferences fall back',async()=>{
+ const e=environment();let page;try{
+  e.app.saveLocalStorage('task-genius-time-analysis-range:v1',{range:'custom',from:'2026-02-31',to:'2026-12-01'});
+  page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();assert.equal(page.range,'week');page.activateTab('analysis');page.rangeSelect.value='custom';page.rangeSelect.dispatchEvent(new window.Event('change'));const saved=e.app.loadLocalStorage('task-genius-time-analysis-range:v1');page.fromInput.value='2027-12-01';page.fromInput.dispatchEvent(new window.Event('change'));assert.deepEqual(e.app.loadLocalStorage('task-genius-time-analysis-range:v1'),saved);
+  page.rangeSelect.value='today';page.rangeSelect.dispatchEvent(new window.Event('change'));assert.equal(e.app.loadLocalStorage('task-genius-time-analysis-range:v1').range,'today');
+ }finally{page?.unload();e.close();}
+});
+
+test('phone controls move the same live fields into a modal and restore them without losing unfinished input',async()=>{
+ const e=environment();let page;try{
+  page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();page.activateTab('analysis');page.descriptionEl.value='Unsaved description';const input=page.descriptionEl,timer=page.timerEl;
+  page.openMobileControls();assert.ok(page.controlsModal.contentEl.contains(input));assert.equal(page.controlsModal.contentEl.querySelector('.tg-time-analysis-controls'),page.analysisControls);page.controlsModal.close();assert.equal(page.timerEl,timer);assert.equal(page.descriptionEl,input);assert.equal(input.value,'Unsaved description');assert.ok(page.containerEl.contains(timer));assert.equal(e.writes,0);
+  page.openMobileControls();page.unload();page=null;assert.equal(document.querySelector('.tg-time-controls-modal'),null);
+ }finally{page?.unload();e.close();}
+});
+
+test('one time settings page keeps general, category and bulk functions in independent inner tabs',async()=>{
+ const e=environment();let panels=[];try{
+  const root=document.body.createDiv(),plugin={settings:e.settings,timeTrackingStore:e.store,saveSettings:async()=>{},openTimeTracking:async()=>{}};
+  panels=renderTimeTrackingSettingTab({app:e.app,plugin},root);await flush();const buttons=root.querySelectorAll('.tg-time-settings-tabs button');assert.equal(buttons.length,3);assert.equal(buttons[0].getAttribute('aria-selected'),'true');assert.equal(panels[0].containerEl.parentElement.hidden,true);
+  buttons[1].click();assert.equal(panels[0].containerEl.parentElement.hidden,false);assert.equal(panels[1].containerEl.parentElement.hidden,true);buttons[2].click();assert.equal(panels[0].containerEl.parentElement.hidden,true);assert.equal(panels[1].containerEl.parentElement.hidden,false);
+  const settingsSource=fs.readFileSync('src/setting.ts','utf8');assert.doesNotMatch(settingsSource,/id: "time-categories"|id: "time-records"/);assert.equal(e.writes,0);
+ }finally{panels.forEach(panel=>panel.unload());e.close();}
 });
 
 test('legacy labels become stable categories without changing entries, active time or writing on read',async()=>{

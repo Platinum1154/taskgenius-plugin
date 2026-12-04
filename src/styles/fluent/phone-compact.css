@@ -1,0 +1,46 @@
+/* Keep phone navigation to one row. Only secondary controls move into a
+   modal/menu; desktop composition and stored data are unchanged. */
+.tg-phone-view-switcher { display: none; }
+body.is-phone .tg-fluent-phone-toolbar > .tg-fluent-top-nav.fluent-top-navigation { display: flex; flex-wrap: nowrap; height: 34px; min-height: 34px; padding: 2px 6px; gap: 2px; box-sizing: border-box; }
+body.is-phone .tg-fluent-phone-toolbar .fluent-nav-left { flex: 1 1 0; min-width: 0; padding-inline-start: 32px; }
+body.is-phone .tg-fluent-phone-toolbar .fluent-top-navigation.other-view .fluent-nav-left { flex: 1 1 0; }
+body.is-phone .tg-fluent-phone-toolbar .fluent-search-container { flex-wrap: nowrap; min-width: 0; gap: 2px; }
+body.is-phone .tg-fluent-phone-toolbar .search-input-container { min-width: 0; }
+body.is-phone .tg-fluent-phone-toolbar .search-input-container input { height: 30px !important; min-height: 30px !important; padding: 2px 24px !important; font-size: 16px; line-height: 24px; border-radius: 4px; }
+body.is-phone .tg-fluent-phone-toolbar .tg-active-filter-label { display: none; }
+body.is-phone .tg-fluent-phone-toolbar :is(.fluent-nav-center,.fluent-nav-right,.fluent-nav-custom-buttons) { flex: 0 0 auto; flex-wrap: nowrap; gap: 2px; margin: 0; }
+body.is-phone .tg-fluent-phone-toolbar .fluent-view-tabs { display: none; }
+body.is-phone .tg-fluent-phone-toolbar .tg-phone-view-switcher { display: inline-flex; }
+body.is-phone .tg-fluent-phone-toolbar :is(.fluent-nav-icon-button,.panel-toggle-btn button,.tg-quick-filter-button,.tg-phone-view-switcher,.fluent-nav-custom-button-wrapper .clickable-icon) { width: 30px !important; min-width: 30px !important; height: 30px !important; min-height: 30px !important; padding: 5px !important; margin: 0; border-radius: 4px; box-shadow: none; }
+body.is-phone .tg-fluent-phone-toolbar :is(button,.clickable-icon) svg { width: 17px; height: 17px; }
+body.is-phone .tg-fluent-phone-toolbar .panel-toggle-container { inset: 2px auto auto 6px; }
+body.is-phone .tg-fluent-phone-toolbar .fluent-notification-badge { font-size: 9px; min-width: 12px; height: 12px; }
+
+body.is-phone .tg-habit-component-container.tg-habits-surface { padding: 6px !important; }
+body.is-phone .tg-habits-surface .tg-habits-toolbar:not(:has(.search-input-container)) { display: none; }
+body.is-phone .tg-habits-surface .tg-habits-toolbar { padding: 0; gap: 6px; }
+body.is-phone .tg-habits-surface .tg-habits-toolbar h2 { font-size: 16px !important; margin: 0 !important; }
+body.is-phone .tg-habits-surface .tg-native-habits { padding: 0 !important; margin: 0 !important; }
+body.is-phone .tg-habits-surface :is(.tg-native-habit-nav,.habits-compact-nav) { display: flex; align-items: center; flex-wrap: nowrap; height: 34px; min-height: 34px; gap: 4px; margin: 0 0 6px !important; padding: 0 !important; }
+body.is-phone .tg-habits-surface :is(.tg-native-habit-nav,.habits-compact-nav) button { height: 30px !important; min-height: 30px !important; min-width: 30px !important; padding: 3px 6px !important; margin: 0 !important; border-radius: 4px; font-size: 13px; }
+body.is-phone .tg-habits-surface .tg-native-habit-date-label { min-width: 64px !important; }
+body.is-phone .tg-habits-surface .tg-habit-add { margin-inline-start: auto !important; }
+body.is-phone .tg-habits-surface .tg-native-habit-card { padding: 10px; }
+body.is-phone .tg-habits-surface .tg-native-habit-heading { margin-bottom: 8px; font-size: 14px; }
+body.is-phone .tg-habits-surface .tg-native-habit-heading .tg-native-habit-icon { font-size: 18px; min-width: 20px; }
+body.is-phone .tg-habits-surface .tg-native-habit-grid { gap: 3px; }
+body.is-phone .tg-habits-surface .tg-native-habit-cell { max-width: 16px; height: 16px; min-height: 0; padding: 0; }
+body.is-phone .tg-habits-surface .tg-native-habit-goal { font-size: 12px; margin-top: 6px; }
+body.is-phone .tg-habits-surface .tg-habit-mapping-select { font-size: 16px; min-height: 32px; height: 32px; padding-block: 2px; }
+
+body.is-phone .full-calendar-container .calendar-header { display: grid !important; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 4px; min-height: 34px; padding: 2px 4px !important; margin: 0; }
+body.is-phone .full-calendar-container .calendar-nav { gap: 0; padding: 0; border-radius: 4px; }
+body.is-phone .full-calendar-container .calendar-nav button { height: 28px !important; min-height: 28px !important; min-width: 26px; padding: 2px 5px !important; font-size: 12px; }
+body.is-phone .full-calendar-container .calendar-current-date { font-size: 12px !important; font-weight: 500; line-height: 14px; text-align: center; white-space: normal; overflow: visible; text-overflow: clip; min-width: 0; max-width: none; }
+body.is-phone .full-calendar-container .calendar-view-switcher { width: auto; margin: 0; }
+body.is-phone .full-calendar-container .calendar-segmented-control { display: none !important; }
+body.is-phone .full-calendar-container .calendar-view-switcher :is(select,.dropdown) { display: block !important; height: 28px !important; min-height: 28px !important; max-width: 82px; padding: 2px 16px 2px 4px !important; font-size: 12px; border-radius: 4px; }
+body.is-phone .full-calendar-container .calendar-view-switcher > div:has(select) { display: block !important; }
+body.is-phone .full-calendar-container .tg-month-header { min-height: 26px; }
+body.is-phone .full-calendar-container .tg-month-header-cell { font-size: 11px; line-height: 18px; padding: 4px 2px; }
+body.is-phone .full-calendar-container .task-list-item-checkbox { width: 14px !important; height: 14px !important; min-height: 14px !important; min-width: 14px !important; margin: 0 3px 0 0 !important; flex-shrink: 0; }

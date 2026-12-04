@@ -192,6 +192,56 @@ body.is-phone .tg-time-batch-toolbar > button { min-height: 40px; }
 .settings-tab-section .tg-time-category-row { display: grid; grid-template-columns: 16px minmax(0,1fr) auto auto auto; }
 .settings-tab-section .tg-time-category-row:has(.tg-time-category-fold) { grid-template-columns: 28px 16px minmax(0,1fr) auto auto auto; }
 .tg-time-entry-form input[type="color"] { width: 80px; height: 36px; padding: 3px; }
+.tg-time-settings-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-block: 12px; }
+.tg-time-settings-tabs button { background: transparent; box-shadow: none; border: 0; padding: 6px 10px; }
+.tg-time-settings-tabs button[aria-selected="true"] { background: var(--background-modifier-hover); color: var(--text-accent); }
+.tg-time-category-order { display: flex; gap: 2px; }
+.tg-time-category-order button { width: 28px; height: 28px; padding: 4px; background: transparent; box-shadow: none; }
+.settings-tab-section .tg-time-category-row:has(.tg-time-category-order) { grid-template-columns: 16px minmax(0,1fr) auto auto auto auto; }
+.settings-tab-section .tg-time-category-row:has(.tg-time-category-fold):has(.tg-time-category-order) { grid-template-columns: 28px 16px minmax(0,1fr) auto auto auto auto; }
+.tg-time-chart { border-color: var(--background-modifier-border); background: transparent; padding: 12px; }
+.tg-time-chart h3 { color: var(--text-normal) !important; font-size: var(--font-ui-small) !important; font-weight: 500; margin: 0 0 10px !important; }
+.tg-time-distribution-body { display: grid; grid-template-columns: minmax(110px,160px) minmax(0,1fr); gap: 12px; align-items: center; }
+.tg-time-pie { width: min(100%,160px); }
+.tg-time-pie-legend { margin: 0; gap: 2px; }
+.tg-time-pie-key { font-size: var(--font-ui-small); padding: 4px; }
+.tg-time-ring-total { fill: var(--text-normal); font-size: 23px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
+.tg-time-ring-caption { fill: var(--text-muted); font-size: 14px; pointer-events: none; }
+.tg-time-mobile-range, .tg-time-mobile-control { display: none !important; }
+.tg-time-controls-modal { width: min(680px,94vw); }
+.tg-time-controls-modal .modal-content { display: flex; flex-direction: column; gap: 16px; }
+.tg-time-controls-modal .tg-time-timer { padding: 0; border: 0; }
+.tg-time-controls-modal .tg-time-analysis-controls { display: flex; flex-wrap: wrap; }
+.tg-time-controls-modal .tg-time-category-filter { max-width: 100% !important; width: 100%; margin: 0; }
+.tg-time-controls-modal .tg-time-calendar-toolbar { display: flex; padding: 0; border: 0; }
+body.is-phone .tg-time-page > .tg-time-timer,
+body.is-phone .tg-time-page .tg-time-analysis-controls,
+body.is-phone .tg-time-page .tg-time-category-filter,
+body.is-phone .tg-time-page .tg-time-calendar-toolbar,
+body.is-phone .tg-time-page .tg-time-modebar > button:not(.tg-time-mobile-range):not(.tg-time-mobile-control):not(.tg-time-add-entry) { display: none !important; }
+body.is-phone .tg-time-page .tg-time-modebar { display: flex; flex-wrap: nowrap; height: 34px; min-height: 34px; padding: 2px 4px; gap: 3px; box-sizing: border-box; }
+body.is-phone .tg-time-modebar .tg-time-view-tabs { display: flex; grid-column: auto; width: auto; flex: 0 0 auto; gap: 0; }
+body.is-phone .tg-time-page .tg-time-modebar button { min-height: 28px !important; height: 28px !important; padding: 3px 5px; border-radius: 4px; font-size: 12px; width: auto; }
+body.is-phone .tg-time-page .tg-time-modebar .tg-time-mobile-range { display: inline-flex !important; flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--text-muted); }
+body.is-phone .tg-time-modebar .tg-time-mobile-range > span:first-child { display: none; }
+body.is-phone .tg-time-modebar .tg-time-mobile-range > span:last-child { display: block; text-overflow: ellipsis; overflow: hidden; }
+body.is-phone .tg-time-page .tg-time-modebar .tg-time-mobile-control { display: inline-flex !important; min-width: 30px; flex-shrink: 0; }
+body.is-phone .tg-time-page.is-recording .tg-time-mobile-control { color: var(--text-accent); background: var(--background-modifier-hover); }
+body.is-phone .tg-time-calendar-days .tg-time-calendar-day-heading { display: flex; flex-direction: row; height: 30px !important; min-height: 30px !important; padding: 2px; gap: 5px; }
+body.is-phone .tg-time-calendar-day-heading strong { font-size: 14px; }
+body.is-phone .tg-time-calendar-day-heading .tg-time-calendar-total { display: none; }
+body.is-phone .tg-time-calendar-zone { align-items: center; padding: 0; }
+body.is-phone .tg-time-analysis-panel { padding: 8px; }
+body.is-phone .tg-time-summary { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; }
+body.is-phone .tg-time-summary > div { padding: 4px 2px; border: 0; border-radius: 0; gap: 4px; }
+body.is-phone .tg-time-summary span { font-size: 10px; line-height: 13px; }
+body.is-phone .tg-time-summary strong { font-size: 16px; line-height: 20px; }
+body.is-phone .tg-time-charts { margin-top: 10px; gap: 10px; }
+body.is-phone .tg-time-distribution-body { grid-template-columns: 112px minmax(0,1fr); gap: 8px; }
+body.is-phone .tg-time-pie { width: 112px; }
+body.is-phone .tg-time-pie-key { font-size: 12px; min-height: 28px; height: auto; gap: 4px; }
+body.is-phone .tg-time-controls-modal .tg-time-timer { display: grid; grid-template-columns: minmax(96px,1fr) auto; }
+body.is-phone .tg-time-controls-modal .tg-time-analysis-controls { display: flex !important; }
 @media(max-width: 600px) {
  .settings-tab-section .tg-time-category-row, .settings-tab-section .tg-time-category-row:has(.tg-time-category-fold) { display: flex; flex-wrap: wrap; gap: 8px; }
  .settings-tab-section .tg-time-category-row .tg-time-category-name { flex: 1 1 110px; }

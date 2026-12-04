@@ -1,3 +1,4 @@
+import { loadAnalysisPreferences, saveAnalysisPreferences, validAnalysisPreferences } from "./analysis-preferences";
 import { TimeCalendar } from "./TimeCalendar";
 import { App, Component, Modal, Menu, Notice, setIcon } from "obsidian";
 import { t } from "@/translations/helper";
@@ -113,6 +114,20 @@ export class TimeRecordDetailsModal extends Modal {
 	onClose(): void { this.unsubscribe?.(); this.unsubscribe = undefined; this.contentEl.empty(); }
 }
 
+class MobileTimeControlsModal extends Modal {
+	private positions: Array<{ element: HTMLElement; parent: Node; next: Node | null }> = [];
+	constructor(app: App, private elements: HTMLElement[], private done: () => void) { super(app); }
+	onOpen(): void {
+		this.modalEl.addClass("tg-time-controls-modal"); this.setTitle(t("Recording and filters"));
+		for (const element of this.elements) { if (!element.parentNode) continue; this.positions.push({ element, parent: element.parentNode, next: element.nextSibling }); this.contentEl.appendChild(element); }
+		button(this.contentEl, t("Done"), "check", () => this.close());
+	}
+	onClose(): void {
+		for (const { element, parent, next } of this.positions.reverse()) parent.insertBefore(element, next?.parentNode === parent ? next : null);
+		this.positions = []; this.done();
+	}
+}
+
 export class TimeTrackingPage extends Component {
 	public containerEl: HTMLElement;
 	private typeEl: HTMLSelectElement;
@@ -143,12 +158,18 @@ export class TimeTrackingPage extends Component {
 	private fromInput: HTMLInputElement;
 	private toInput: HTMLInputElement;
 	private reportMinute = -1;
+	private timerEl: HTMLElement;
+	private analysisControls: HTMLElement;
+	private moreButton: HTMLElement;
+	private mobileRange: HTMLElement;
+	private controlsModal?: MobileTimeControlsModal;
 
 	constructor(private app: App, private store: TimeTrackingStore, parent: HTMLElement) {
-		super(); this.containerEl = parent.createDiv({ cls: "tg-time-page" });
+		super(); Object.assign(this, loadAnalysisPreferences(app)); this.containerEl = parent.createDiv({ cls: "tg-time-page" });
 	}
 	onload(): void {
 		const timer = this.containerEl.createEl("form", { cls: "tg-time-timer" });
+		this.timerEl = timer;
 		const fields = timer.createDiv({ cls: "tg-time-timer-fields" });
 		this.descriptionEl = fields.createEl("input", { cls: "tg-time-description", attr: { type: "text", placeholder: t("What are you spending time on?"), "aria-label": t("Detailed description") } });
 		this.typeEl = createCategorySelect(fields, this.store.snapshot);
@@ -171,24 +192,27 @@ export class TimeTrackingPage extends Component {
 			tab.querySelector("span:last-child")!.setText(t(id === "calendar" ? "Calendar" : "Analysis"));
 			tab.setAttribute("role", "tab"); this.tabButtons.set(id, tab);
 		}
-		const analysisControls = filters.createDiv({ cls: "tg-time-analysis-controls" });
+		this.mobileRange = button(filters, t("Date range"), "calendar-days", () => this.openMobileControls(), "tg-time-mobile-range");
+		button(filters, t("Recording and filters"), "sliders-horizontal", () => this.openMobileControls(), "tg-time-mobile-control");
+		const analysisControls = this.analysisControls = filters.createDiv({ cls: "tg-time-analysis-controls" });
 		const range = analysisControls.createEl("select", { attr: { "aria-label": t("Date range") } });
 		for (const [value, label] of [["today", "Today"], ["week", "This week"], ["month", "This month"], ["all", "All time"], ["custom", "Custom date range"]]) range.createEl("option", { attr: { value }, text: t(label) });
 		range.value = this.range; this.rangeSelect = range;
-		const custom = analysisControls.createDiv({ cls: "tg-time-custom-range" }); custom.hide();
+		const custom = analysisControls.createDiv({ cls: "tg-time-custom-range" }); custom.toggle(this.range === "custom");
 		const from = this.fromInput = custom.createEl("input", { attr: { type: "date", "aria-label": t("From date") } }); from.value = this.from;
 		const to = this.toInput = custom.createEl("input", { attr: { type: "date", "aria-label": t("To date") } }); to.value = this.to;
-		this.registerDomEvent(range, "change", () => { this.range = range.value as TimeRange; custom.toggle(this.range === "custom"); this.renderReport(); });
-		for (const input of [from, to]) this.registerDomEvent(input, "change", () => { this.from = from.value; this.to = to.value; this.renderReport(); });
+		this.registerDomEvent(range, "change", () => { this.range = range.value as TimeRange; custom.toggle(this.range === "custom"); this.rememberRange(); this.renderReport(); });
+		for (const input of [from, to]) this.registerDomEvent(input, "change", () => { this.from = from.value; this.to = to.value; this.rememberRange(); this.renderReport(); });
 		this.filterType = filters.createEl("select", { cls: "tg-time-category-filter", attr: { "aria-label": t("Filter by type") } });
 		this.registerDomEvent(this.filterType, "change", () => { this.category = this.filterType.value; this.syncCalendar(); this.renderReport(); });
-		button(filters, t("Add time entry"), "plus", () => new TimeEntryModal(this.app, this.store).open());
+		button(filters, t("Add time entry"), "plus", () => new TimeEntryModal(this.app, this.store).open(), "tg-time-add-entry");
 		const more = button(filters, t("Time entry actions"), "ellipsis", () => {
 			const menu = new Menu();
 			menu.addItem(item => item.setTitle(t("Export CSV")).setIcon("download").onClick(() => { void this.exportCsv(); }));
 			menu.addItem(item => item.setTitle(t("Open data note")).setIcon("file-text").onClick(() => { void this.app.workspace.openLinkText(this.store.path, "", false); }));
 			const bounds = more.getBoundingClientRect(); menu.showAtPosition({ x: bounds.left, y: bounds.bottom });
 		});
+		this.moreButton = more;
 		this.calendar = new TimeCalendar(this.containerEl, {
 			onCreate: (start, end) => new TimeEntryModal(this.app, this.store, undefined, { start: start.toISOString(), end: end.toISOString(), type: this.category || this.typeEl.value, description: "" }).open(),
 			onEdit: entry => new TimeEntryModal(this.app, this.store, entry).open(),
@@ -211,16 +235,30 @@ export class TimeTrackingPage extends Component {
 	}
 	setSearchQuery(query: string): void { if (this.globalQuery === query) return; this.globalQuery = query; if (this.reportEl) { this.syncCalendar(); this.renderReport(); } }
 	private activateTab(tab: "calendar" | "analysis"): void {
-		if (tab === "analysis" && this.tab === "calendar") {
-			const [from, to] = this.calendar.getRange();
-			this.range = "custom"; this.from = localDay(from); this.to = localDay(to - 1);
-			this.rangeSelect.value = this.range; this.fromInput.value = this.from; this.toInput.value = this.to;
-			this.containerEl.querySelector<HTMLElement>(".tg-time-custom-range")!.show();
-		}
 		this.tab = tab; this.containerEl.dataset.timeTab = tab;
 		this.calendar.containerEl.toggle(tab === "calendar"); this.analysisPanel.toggle(tab === "analysis");
 		for (const [id, button] of this.tabButtons) { button.toggleClass("is-active", id === tab); button.setAttribute("aria-selected", String(id === tab)); }
+		this.updateRangeLabel();
 		if (tab === "analysis") this.renderReport();
+	}
+	private rememberRange(): void {
+		if (this.range !== "custom" && !validAnalysisPreferences({ range: this.range, from: this.from, to: this.to })) { const previous = loadAnalysisPreferences(this.app); this.from = previous.from; this.to = previous.to; this.fromInput.value = this.from; this.toInput.value = this.to; }
+		try { saveAnalysisPreferences(this.app, { range: this.range, from: this.from, to: this.to }); } catch { new Notice(t("Time display preferences could not be saved")); }
+		this.updateRangeLabel();
+	}
+	private updateRangeLabel(): void {
+		if (!this.mobileRange || !this.calendar) return;
+		try {
+			const [from, to] = this.selectedRange(), text = this.range === "all" && this.tab === "analysis" ? t("All time") : `${localDay(from).slice(5).replace("-", "/")}${localDay(from) !== localDay(to - 1) ? `–${localDay(to - 1).slice(5).replace("-", "/")}` : ""}`;
+			this.mobileRange.querySelector("span:last-child")!.setText(text); this.mobileRange.title = text;
+		} catch { this.mobileRange.querySelector("span:last-child")!.setText(t("Date range")); }
+	}
+	private openMobileControls(): void {
+		if (this.controlsModal) return;
+		const elements = [this.timerEl, ...(this.tab === "analysis" ? [this.analysisControls] : []), this.filterType, this.moreButton];
+		const toolbar = this.calendar.containerEl.querySelector<HTMLElement>(".tg-time-calendar-toolbar");
+		if (this.tab === "calendar" && toolbar) elements.push(toolbar);
+		this.controlsModal = new MobileTimeControlsModal(this.app, elements, () => { this.controlsModal = undefined; this.updateRangeLabel(); }); this.controlsModal.open();
 	}
 	private syncCalendar(): void {
 		if (!this.calendar) return;
@@ -348,5 +386,5 @@ export class TimeTrackingPage extends Component {
 			new Notice(`${t("CSV saved")}: ${path}`);
 		} catch (failure) { new Notice(t(failure instanceof Error ? failure.message : "Time entry was not saved")); }
 	}
-	onunload(): void { this.disposed = true; this.containerEl.remove(); }
+	onunload(): void { this.disposed = true; this.controlsModal?.close(); this.containerEl.remove(); }
 }
