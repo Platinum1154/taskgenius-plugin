@@ -16,7 +16,7 @@ const yaml = require(yamlPath);
 const directory = await mkdtemp(path.join(tmpdir(), 'tg-independent-time-'));
 after(() => rm(directory, {recursive:true, force:true}));
 await build({
- stdin:{contents:`export * from './src/time-tracking/model';export * from './src/time-tracking/calendar-model';export * from './src/time-tracking/TimeCalendar';export * from './src/time-tracking/store';export * from './src/time-tracking/TimeTrackingPage';export * from './src/time-tracking/TimeCategoryManager';export {migrateSettings} from './src/utils/settings-migration';export * from './tests/ui-audit/fixture.mjs';`,resolveDir:process.cwd(),loader:'ts'},
+ stdin:{contents:`export * from './src/time-tracking/model';export * from './src/time-tracking/analysis-charts';export * from './src/time-tracking/record-display';export * from './src/time-tracking/calendar-model';export * from './src/time-tracking/TimeCalendar';export * from './src/time-tracking/store';export * from './src/time-tracking/TimeTrackingPage';export * from './src/time-tracking/TimeCategoryManager';export * from './src/utils/retire-task-workspaces';export * from './src/components/features/fluent/managers/ViewStatePersistence';export {migrateSettings} from './src/utils/settings-migration';export * from './tests/ui-audit/fixture.mjs';`,resolveDir:process.cwd(),loader:'ts'},
  bundle:true,format:'esm',platform:'node',outfile:path.join(directory,'time.mjs'),loader:{'.css':'empty'},logLevel:'silent',alias:{'@':path.resolve('src'),'moment':createRequire(require.resolve('obsidian/package.json')).resolve('moment')},
  plugins:[{name:'time-test-host',setup(builder){
   builder.onResolve({filter:/^obsidian$/},()=>({path:'host',namespace:'time-host'}));
@@ -24,13 +24,14 @@ await build({
   builder.onLoad({filter:/translations[\\/]helper\.ts$/},()=>({contents:'export const t = text => text;'}));
  }}],
 });
-const {TimeTrackingStore, TimeTrackingPage, TimeEntryModal, TimeCategoryEditModal, MoveTimeEntriesModal, categoryPath, unrecordedIntervals, UNRECORDED_TIME, UNCATEGORIZED_TIME, matchesTimeCategory, analyzeTime, timeRange, localDay, timeEntriesCsv, readTimeState, emptyTimeState, TIME_TRACKING_KEY, newTimeId, migrateSettings, vaultFixture, TFile, TimeCalendar, calendarDays, layoutDayEntries, moveCalendarEntry, resizeCalendarEntry, calendarRange} = await import(pathToFileURL(path.join(directory,'time.mjs')));
+const {TimeCategoryManager, TimeRecordDetailsModal, categoryColor, dailyCategoryTotals, pieCategoryTotals, TimeTrackingStore, TimeTrackingPage, TimeEntryModal, TimeCategoryEditModal, MoveTimeEntriesModal, TimeRecordDisplay, sortTimeRecords, retireTaskWorkspaces, ViewStatePersistence, categoryPath, unrecordedIntervals, UNRECORDED_TIME, UNCATEGORIZED_TIME, matchesTimeCategory, analyzeTime, timeRange, localDay, timeEntriesCsv, readTimeState, emptyTimeState, TIME_TRACKING_KEY, newTimeId, migrateSettings, vaultFixture, TFile, TimeCalendar, calendarDays, layoutDayEntries, moveCalendarEntry, resizeCalendarEntry, calendarRange} = await import(pathToFileURL(path.join(directory,'time.mjs')));
 
 function environment() {
  const dom = new JSDOM('<body></body>',{url:'https://obsidian.invalid',pretendToBeVisual:true});
  installObsidianDom(dom.window);
  globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.HTMLElement=dom.window.HTMLElement;
  const f=vaultFixture(); let writes=0;
+ const memory=new Map();f.app.loadLocalStorage=key=>memory.get(key);f.app.saveLocalStorage=(key,value)=>memory.set(key,structuredClone(value));
  f.app.vault.create=async(filePath,content)=>{if(f.files.has(filePath))throw new Error('File exists');const file=new TFile(filePath);f.files.set(filePath,file);f.text.set(filePath,content);return file;};
  f.app.fileManager.processFrontMatter=async(file,change)=>{
   const current=f.text.get(file.path), match=current.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
@@ -43,7 +44,9 @@ function environment() {
  };
  const settings={timeTracking:{dataFile:'Records/Time.md'}};
  const store=new TimeTrackingStore(f.app,settings);store.onload();
- return {...f,dom,settings,store,get writes(){return writes;},close(){store.unload();dom.window.close();}};
+ const panels=[];
+ const openSettings=(mode='both')=>{const panel=new TimeCategoryManager(f.app,store,document.body,mode);panel.onload();panels.push(panel);return panel;};
+ return {...f,dom,settings,store,openSettings,get writes(){return writes;},close(){for(const panel of panels)panel.unload();store.unload();dom.window.close();}};
 }
 const entry=(start,end,type='Study',description='Read')=>({id:newTimeId(),start:new Date(start).toISOString(),end:new Date(end).toISOString(),type,description});
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
@@ -279,9 +282,9 @@ test('time filters change records and analysis together and the layout fixture u
   const now=Date.now();await e.store.saveEntry(entry(now-3600000,now-1800000,'Study','English'));
   await e.store.saveEntry(entry(now-1800000,now,'Work','Write'));
   page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();
-  page.activateTab('analysis');page.range='all';page.renderReport();assert.equal(page.recordsEl.querySelectorAll('.tg-time-entry').length,2);
-  page.filterType.value='Study';page.filterType.dispatchEvent(new window.Event('change'));assert.equal(page.recordsEl.querySelectorAll('.tg-time-entry').length,1);assert.match(page.reportEl.textContent,/00:30/);
-  page.setSearchQuery('Missing');assert.equal(page.recordsEl.querySelectorAll('.tg-time-entry').length,0);
+  page.activateTab('analysis');page.range='all';page.renderReport();assert.equal(page.analysis().visible.length,2);
+  page.filterType.value='Study';page.filterType.dispatchEvent(new window.Event('change'));assert.equal(page.analysis().visible.length,1);assert.match(page.reportEl.textContent,/00:30/);
+  page.setSearchQuery('Missing');assert.equal(page.analysis().visible.length,0);
   page.setSearchQuery('');page.category='';page.renderReport();
   if(process.env.TG_LAYOUT_DIR){await writeFile(path.join(process.env.TG_LAYOUT_DIR,'time-tracking.html'),page.containerEl.outerHTML);}
  }finally{page?.unload();e.close();}
@@ -475,11 +478,11 @@ test('unrecorded all-time range starts on the first recorded local day and respe
  }finally{if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;}
 });
 
-test('category management tab creates a child through selects and the entry editor chooses it without free text',async()=>{
+test('separate settings panels replace the category tab and child creation uses selects',async()=>{
  const e=environment();let page;try{
   await e.store.saveCategory({id:'work',name:'Work',parentId:null},[]);
-  page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();page.tabButtons.get('categories').click();
-  assert.equal(page.containerEl.dataset.timeTab,'categories');assert.equal(page.calendar.containerEl.hidden,true);assert.equal(page.categoryManager.containerEl.hidden,false);
+  page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();const catalog=e.openSettings("catalog");
+  assert.deepEqual([...page.tabButtons.keys()],['calendar','analysis']);assert.equal(page.containerEl.querySelector('.tg-time-categories-panel'),null);assert.ok(catalog.catalog);assert.equal(catalog.rows,undefined);assert.equal(e.openSettings('records').catalog,undefined);
   const modal=new TimeCategoryEditModal(e.app,e.store);modal.onOpen();modal.contentEl.querySelector('input').value='Writing';modal.contentEl.querySelector('select').value='work';modal.contentEl.querySelector('form').dispatchEvent(new window.Event('submit',{cancelable:true}));await flush();
   assert.ok(e.store.snapshot.types.includes('Work / Writing'));assert.ok([...page.typeEl.options].some(option=>option.value==='Work / Writing'));
   const edit=new TimeEntryModal(e.app,e.store);edit.onOpen();assert.equal(edit.contentEl.querySelector('[aria-label="Time category"]').tagName,'SELECT');edit.close();
@@ -490,7 +493,7 @@ test('bulk source parent includes its children, select-all covers matches and ca
  const e=environment();let page;try{
   const add=c=>e.store.saveCategory(c,e.store.snapshot.categories);await add({id:'a',name:'A',parentId:null});await add({id:'b',name:'B',parentId:'a'});await add({id:'c',name:'C',parentId:null});
   await e.store.saveEntry(entry(1000,2000,'A'));await e.store.saveEntry(entry(3000,4000,'A / B'));await e.store.saveEntry(entry(5000,6000,'C'));
-  page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();const manager=page.categoryManager;
+  page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();const manager=e.openSettings();
   manager.source.value='A';manager.source.dispatchEvent(new window.Event('change'));assert.equal(manager.matching.length,2);
   manager.selectAll.click();assert.equal(manager.selected.size,2);const writes=e.writes;
   const cancel=new MoveTimeEntriesModal(e.app,e.store,manager.matching,'C',()=>{});cancel.onOpen();cancel.close();await flush();assert.equal(e.writes,writes);
@@ -515,4 +518,157 @@ test('unrecorded view is derived from all categories despite filters and does no
   page.category='A';page.syncCalendar();assert.equal(page.calendar.showGaps,false);
   assert.equal(matchesTimeCategory('',UNCATEGORIZED_TIME),true);assert.equal(matchesTimeCategory('A / Child','A'),true);assert.equal(matchesTimeCategory('AA','A'),false);
  }finally{page?.unload();e.close();}
+});
+
+test('record sorting handles all five choices without mutating records and uses the clipped report duration',()=>{
+ const rows=[{entry:{...entry(1000,9000,'B'),id:'b'},duration:8000},{entry:{...entry(2000,10000,'A'),id:'a'},duration:3000},{entry:{...entry(3000,4000,''),id:'c'},duration:1000}],before=JSON.stringify(rows);
+ const ids=sort=>sortTimeRecords(rows,sort).map(row=>row.entry.id);
+ assert.deepEqual(ids('newest'),['c','a','b']);assert.deepEqual(ids('oldest'),['b','a','c']);assert.deepEqual(ids('longest'),['b','a','c']);assert.deepEqual(ids('shortest'),['c','a','b']);assert.equal(ids('category')[0],'a');assert.equal(JSON.stringify(rows),before);
+});
+
+test('category colors persist, inherit, reset and reject invalid writes without changing periods',async()=>{
+ const e=environment();try{
+  await e.store.saveCategory({id:'work',name:'Work',parentId:null,color:'#123456'},[]);
+  await e.store.saveCategory({id:'writing',name:'Writing',parentId:'work'},e.store.snapshot.categories);
+  const original=entry(Date.now()-60000,Date.now(),'Work / Writing','Exact seconds');await e.store.saveEntry(original);
+  assert.equal(categoryColor(original.type,e.store.snapshot.categories),'#123456');
+  const child=e.store.snapshot.categories.find(c=>c.id==='writing');await e.store.saveCategory({...child,color:'#abcdef'},e.store.snapshot.categories);
+  assert.equal(categoryColor(original.type,e.store.snapshot.categories),'#abcdef');
+  assert.deepEqual(e.store.snapshot.entries,[original]);
+  const reopened=new TimeTrackingStore(e.app,e.settings);await reopened.refresh();assert.equal(categoryColor(original.type,reopened.snapshot.categories),'#abcdef');
+  const writes=e.writes;await assert.rejects(e.store.saveCategory({...child,color:'red;broken'},e.store.snapshot.categories),/Invalid category color/);assert.equal(e.writes,writes);
+  await e.store.saveCategory(child,e.store.snapshot.categories);assert.equal(categoryColor(original.type,e.store.snapshot.categories),'#123456');reopened.unload();
+ }finally{e.close();}
+});
+
+test('category editor saves a picked color and reset returns to inherited color',async()=>{
+ const e=environment();try{
+  await e.store.saveCategory({id:'a',name:'A',parentId:null,color:'#123456'},[]);
+  const modal=new TimeCategoryEditModal(e.app,e.store,e.store.snapshot.categories[0]);modal.open();
+  const color=modal.contentEl.querySelector('input[type=color]');assert.equal(color.value,'#123456');color.value='#aa4455';color.dispatchEvent(new window.Event('input'));
+  modal.contentEl.querySelector('form').dispatchEvent(new window.Event('submit',{cancelable:true}));await flush();assert.equal(e.store.snapshot.categories[0].color,'#aa4455');
+  const reset=new TimeCategoryEditModal(e.app,e.store,e.store.snapshot.categories[0]);reset.open();reset.contentEl.querySelector('[aria-label="Use default color"]').click();reset.contentEl.querySelector('form').dispatchEvent(new window.Event('submit',{cancelable:true}));await flush();assert.equal(e.store.snapshot.categories[0].color,undefined);
+ }finally{e.close();}
+});
+
+test('daily colored segments clip at range boundaries and local midnight across DST',()=>{
+ const previous=process.env.TZ;process.env.TZ='America/New_York';try{
+  const from=new Date(2026,9,31,23).getTime(),to=new Date(2026,10,2,1).getTime();
+  const rows=[entry(from-3600000,to+3600000,'A'),entry(new Date(2026,10,1,12),new Date(2026,10,1,13),'B')];
+  const days=dailyCategoryTotals(rows,from,to);assert.deepEqual(days.map(d=>d.day),['2026-10-31','2026-11-01','2026-11-02']);assert.deepEqual(days.map(d=>d.total),[3600000,26*3600000,3600000]);assert.equal(days[1].types.find(([type])=>type==='A')[1],25*3600000);
+ }finally{if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;}
+});
+
+test('pie totals combine children with their parent and retain uncategorized and gaps separately',()=>{
+ const categories=[{id:'a',name:'A',parentId:null},{id:'b',name:'B',parentId:'a'}];
+ assert.deepEqual(pieCategoryTotals([['A',10],['A / B',20],['',5],[UNRECORDED_TIME,40]],categories),[[UNRECORDED_TIME,40],['A',30],['',5]]);
+});
+
+test('chart clicks and keyboard open scoped details, while the analysis page has no permanent detail list',async()=>{
+ const e=environment();let page;try{
+  const day=new Date();day.setHours(0,0,0,0);const start=day.getTime();
+  await e.store.saveCategory({id:'a',name:'A',parentId:null,color:'#123456'},[]);await e.store.saveCategory({id:'b',name:'B',parentId:'a'},e.store.snapshot.categories);
+  await e.store.saveEntry(entry(start-3600000,start+3600000,'A','Cross midnight'));await e.store.saveEntry(entry(start+7200000,start+10800000,'A / B','Child'));
+  page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();page.activateTab('analysis');page.range='today';page.renderReport();
+  assert.equal(page.analysisPanel.querySelector('.tg-time-records'),null);assert.equal(page.analysisPanel.querySelector('.tg-time-entry'),null);
+  assert.equal(page.reportEl.querySelector('.tg-time-day-segment').style.backgroundColor,'rgb(18, 52, 86)');
+  page.reportEl.querySelector('.tg-time-pie [data-time-type="A"]').dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+  let modal=document.querySelector('.tg-time-details-modal');assert.equal(modal.querySelectorAll('.tg-time-entry').length,2);assert.match(modal.querySelector('.tg-time-detail-total').textContent,/02:00/);modal.parentElement.remove();
+  page.reportEl.querySelector('.tg-time-type-summary[data-time-type="A"]').click();modal=document.querySelector('.tg-time-details-modal');assert.equal(modal.querySelectorAll('.tg-time-entry').length,1);assert.match(modal.querySelector('.tg-time-detail-total').textContent,/01:00/);modal.parentElement.remove();
+  const writes=e.writes;page.reportEl.querySelector('.tg-time-day-segment[data-time-type="A / B"]').click();modal=document.querySelector('.tg-time-details-modal');assert.equal(modal.querySelectorAll('.tg-time-entry').length,1);assert.match(modal.textContent,/Child/);assert.equal(e.writes,writes);
+ }finally{page?.unload();e.close();}
+});
+
+test('editing a parent color updates existing calendar blocks and open analysis without rewriting entries',async()=>{
+ const e=environment();let page;try{
+  await e.store.saveCategory({id:'a',name:'A',parentId:null,color:'#123456'},[]);const now=Date.now();const original=entry(now-600000,now,'A');await e.store.saveEntry(original);
+  page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();page.activateTab('analysis');const before=e.store.snapshot.entries;
+  await e.store.saveCategory({...e.store.snapshot.categories[0],color:'#aa4455'},e.store.snapshot.categories);await flush();assert.deepEqual(e.store.snapshot.entries,before);
+  assert.equal(page.calendar.colors.A,'#aa4455');assert.equal(page.reportEl.querySelector('[data-time-type="A"]').getAttribute('fill'),'#aa4455');
+  const modal=new TimeRecordDetailsModal(e.app,e.store,'A',()=>page.analysis().visible);modal.open();await e.store.deleteEntry(original);await flush();assert.equal(modal.contentEl.querySelectorAll('.tg-time-entry').length,0);modal.close();
+ }finally{page?.unload();e.close();}
+});
+
+test('analysis and bulk record text consistently place category before description',async()=>{
+ const e=environment();let page;try{
+  await e.store.saveEntry(entry(Date.now()-3600000,Date.now(),'Study','A description'));page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();page.activateTab('analysis');
+  const details=new TimeRecordDetailsModal(e.app,e.store,'Study',()=>page.analysis().visible);details.open();
+  for(const text of [details.contentEl.querySelector('.tg-time-entry-text'),e.openSettings('records').rows.querySelector('.tg-time-entry-text')]){
+   assert.equal(text.children[0].textContent,'Study');assert.equal(text.children[0].className,'tg-time-entry-type');assert.equal(text.children[1].textContent,'A description');
+  }details.close();
+ }finally{page?.unload();e.close();}
+});
+
+test('batch category folding preserves all selections and includes collapsed records in a confirmed move',async()=>{
+ const e=environment();let page;try{
+  const a=entry(1000,2000,'A'),b=entry(3000,5000,'B');await e.store.saveEntry(a);await e.store.saveEntry(b);page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();const manager=e.openSettings();
+  const grouping=manager.rows.querySelector('[aria-label="Group time records"]');grouping.value='category';grouping.dispatchEvent(new window.Event('change'));manager.selectAll.click();const writes=e.writes;
+  manager.rows.querySelector('.tg-time-record-group-heading').click();assert.equal(manager.selected.size,2);assert.equal(manager.rows.querySelectorAll('.tg-time-batch-row').length,1);assert.equal(e.writes,writes);
+  const modal=new MoveTimeEntriesModal(e.app,e.store,manager.matching.filter(row=>manager.selected.has(row.id)),'B',()=>{});modal.onOpen();modal.contentEl.querySelector('[aria-label="Move selected records"]').click();await flush();assert.ok(e.store.snapshot.entries.every(row=>row.type==='B'));
+ }finally{page?.unload();e.close();}
+});
+
+test('record sorting, grouping and fold state survive reopening and are independent per screen',async()=>{
+ const e=environment();let first,second;try{
+  await e.store.saveEntry(entry(Date.now()-3600000,Date.now(),'A'));first=new TimeTrackingPage(e.app,e.store,document.body);first.onload();await flush();const manager=e.openSettings("records");
+  const select=manager.rows.querySelector('[aria-label="Group time records"]');select.value='category';select.dispatchEvent(new window.Event('change'));
+  const sort=manager.rows.querySelector('[aria-label="Sort time records"]');sort.value='oldest';sort.dispatchEvent(new window.Event('change'));manager.rows.querySelector('.tg-time-record-group-heading').click();first.unload();first=null;
+  second=new TimeTrackingPage(e.app,e.store,document.body);second.onload();await flush();const reopened=e.openSettings('records');assert.equal(reopened.display.preferences.sort,'oldest');assert.equal(reopened.rows.querySelector('.tg-time-record-group-heading').getAttribute('aria-expanded'),'false');const details=new TimeRecordDisplay(e.app,'details');assert.equal(details.preferences.groupBy,'date');assert.equal(details.preferences.sort,'newest');
+ }finally{first?.unload();second?.unload();e.close();}
+});
+
+test('category catalog sorts parents and children, folds them and remembers the whole-catalog toggle',async()=>{
+ const e=environment();let first,second;try{
+  const add=category=>e.store.saveCategory(category,e.store.snapshot.categories);await add({id:'z',name:'Z',parentId:null});await add({id:'a',name:'A',parentId:null});await add({id:'child',name:'Child',parentId:'z'});
+  first=new TimeTrackingPage(e.app,e.store,document.body);first.onload();await flush();const manager=e.openSettings("catalog"),sort=manager.containerEl.querySelector('[aria-label="Sort time categories"]');sort.value='name';sort.dispatchEvent(new window.Event('change'));
+  assert.equal(manager.catalog.querySelector('.tg-time-category-name').textContent,'A');manager.catalog.querySelector('.tg-time-category-fold').click();assert.equal(manager.catalog.querySelector('.is-child'),null);
+  manager.catalogToggle.click();assert.equal(manager.catalog.hidden,true);first.unload();first=null;second=new TimeTrackingPage(e.app,e.store,document.body);second.onload();await flush();const reopened=e.openSettings('catalog');assert.equal(reopened.catalog.hidden,true);assert.equal(reopened.display.preferences.catalogSort,'name');assert.equal(reopened.catalog.querySelector('.is-child'),null);
+ }finally{first?.unload();second?.unload();e.close();}
+});
+
+test('group totals cover all matching records beyond pagination and folding never changes analysis totals',async()=>{
+ const e=environment();let page;try{
+  const now=Date.now();for(let i=0;i<3;i++)await e.store.saveEntry(entry(now-(i+1)*60000,now-i*60000,'A'));
+  page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();const manager=e.openSettings();manager.limit=1;manager.display.preferences.groupBy='category';manager.renderRows();assert.equal(manager.rows.querySelectorAll('.tg-time-batch-row').length,1);assert.equal(manager.rows.querySelector('.tg-time-group-total').textContent,'3 · 00:03');
+  page.activateTab('analysis');const details=new TimeRecordDetailsModal(e.app,e.store,'A',()=>page.analysis().visible);details.open();const total=page.analysis().total,writes=e.writes;details.contentEl.querySelector('.tg-time-record-group-heading').click();assert.equal(page.analysis().total,total);assert.equal(details.contentEl.querySelectorAll('.tg-time-entry').length,0);assert.equal(e.writes,writes);details.close();
+ }finally{page?.unload();e.close();}
+});
+
+test('malformed display preferences recover defaults without touching time records',()=>{
+ const e=environment();try{
+  e.app.saveLocalStorage('task-genius-time-display:batch',{sort:'invalid',groupBy:'invalid',collapsed:'invalid',catalogSort:'invalid',catalogClosed:'true'});
+  const display=new TimeRecordDisplay(e.app,'batch');assert.equal(display.preferences.sort,'newest');assert.equal(display.preferences.groupBy,'none');assert.deepEqual(display.preferences.collapsed,[]);assert.equal(display.preferences.catalogClosed,false);assert.equal(e.writes,0);
+ }finally{e.close();}
+});
+
+test('retiring workspaces merges active settings and unique views while preserving original configuration for recovery',()=>{
+ const settings={viewConfiguration:[{id:'inbox',name:'Global'},{id:'global-only'}],forecastOption:{limit:1},timeTracking:{dataFile:'Keep.md'},rewards:{pointsLedger:[{id:'keep'}]},workspaces:{defaultWorkspaceId:'base',activeWorkspaceId:'active',byId:{base:{id:'base',settings:{viewConfiguration:[{id:'base-only'}]}},active:{id:'active',settings:{viewConfiguration:[{id:'inbox',name:'Active'},{id:'active-only'}],forecastOption:{limit:7},fluentFilterState:{inbox:{filters:{tags:['keep']}}},fluentActiveViewId:'active-only'}},other:{id:'other',settings:{viewConfiguration:[{id:'other-only'}]}}}},fluentView:{enableFluent:true,workspaces:[{id:'base'}],fluentConfig:{enableWorkspaces:true,defaultWorkspace:'base'}}};
+ const original=structuredClone(settings),e=environment();try{
+  retireTaskWorkspaces(settings,e.app);assert.equal(settings.workspaces,undefined);assert.equal(settings.fluentView.workspaces,undefined);assert.equal(settings.fluentView.fluentConfig.enableWorkspaces,undefined);
+  assert.deepEqual(settings.viewConfiguration.map(view=>view.id),['inbox','active-only','global-only','base-only','other-only']);assert.equal(settings.viewConfiguration[0].name,'Active');assert.equal(settings.forecastOption.limit,7);assert.deepEqual(settings.retiredWorkspaceBackup,original.workspaces);assert.deepEqual(settings.timeTracking,original.timeTracking);assert.deepEqual(settings.rewards,original.rewards);
+  const result=JSON.stringify(settings);retireTaskWorkspaces(settings,e.app);assert.equal(JSON.stringify(settings),result);assert.equal(e.writes,0);
+ }finally{e.close();}
+});
+
+test('each device migrates its active view filters once after synced settings have already retired workspaces',()=>{
+ const e=environment();try{
+  const settings={retiredWorkspaceBackup:{defaultWorkspaceId:'one',activeWorkspaceId:'two',byId:{one:{},two:{}}}};
+  e.app.saveLocalStorage('task-genius-view-filters-v2',{'one:inbox':{presetId:'old'},'two:inbox':{presetId:'keep',advanced:{filterGroups:[]}},'two:calendar':{filters:{priority:2}}});
+  e.app.saveLocalStorage('task-genius-view-filters-v3',{calendar:{filters:{priority:3}}});retireTaskWorkspaces(settings,e.app);const filters=e.app.loadLocalStorage('task-genius-view-filters-v3');assert.equal(filters.inbox.presetId,'keep');assert.equal(filters.calendar.filters.priority,3);
+  filters.inbox={advanced:null,filters:{}};e.app.saveLocalStorage('task-genius-view-filters-v3',filters);retireTaskWorkspaces(settings,e.app);assert.equal(e.app.loadLocalStorage('task-genius-view-filters-v3').inbox.advanced,null);
+ }finally{e.close();}
+});
+
+test('view state persistence never revives cleared legacy filters or overwrites presets during mode saves',()=>{
+ const e=environment();let state;try{
+  const plugin={settings:{fluentFilterState:{inbox:{filters:{old:true},advancedFilter:{old:true},selectedProject:'Old'}}}};e.app.saveLocalStorage('task-genius-view-filters-v3',{inbox:{presetId:'keep',advanced:null,project:undefined,filters:{}}});
+  state=new ViewStatePersistence(e.app,plugin,()=>'',()=> 'inbox',()=>({filters:{},selectedProject:undefined,searchQuery:'',viewMode:'tree'}),()=>null,()=>null);
+  const restored=state.restoreFilterState();assert.deepEqual(restored.filters,{});assert.equal(restored.selectedProject,undefined);assert.equal(restored.advancedFilter,null);state.saveFilterState();const saved=e.app.loadLocalStorage('task-genius-view-filters-v3').inbox;assert.equal(saved.presetId,'keep');assert.equal(saved.viewMode,'tree');assert.equal(saved.advanced,null);assert.equal(e.writes,0);
+ }finally{state?.unload();e.close();}
+});
+
+test('an unopened global view-state service cannot overwrite a previously saved view on disposal',()=>{
+ const e=environment();try{
+  e.app.saveLocalStorage('task-genius-view-filters-v3',{inbox:{filters:{keep:true}}});const state=new ViewStatePersistence(e.app,{settings:{}},()=>'',()=> 'inbox',()=>({filters:{},selectedProject:undefined,searchQuery:'',viewMode:'list'}),()=>null,()=>null);state.unload();assert.equal(e.app.loadLocalStorage('task-genius-view-filters-v3').inbox.filters.keep,true);
+ }finally{e.close();}
 });

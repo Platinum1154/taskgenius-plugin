@@ -1,7 +1,7 @@
 import { t } from "@/translations/helper";
-import { categoryPath, TimeTrackingState, UNCATEGORIZED_TIME } from "./model";
+import { categoryPath, TimeTrackingState, UNCATEGORIZED_TIME, UNRECORDED_TIME } from "./model";
 
-export function timeTypeLabel(type: string): string { return type || t("Uncategorized time"); }
+export function timeTypeLabel(type: string): string { return type === UNRECORDED_TIME ? t("Unrecorded time") : type || t("Uncategorized time"); }
 
 /** The catalog is managed independently; recording never invents a category. */
 export function fillCategorySelect(select: HTMLSelectElement, state: TimeTrackingState, value: string, all = false): void {

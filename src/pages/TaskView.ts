@@ -692,10 +692,6 @@ export class TaskView extends ItemView {
 	}
 
 	private createTaskMark() {
-		// Check if task-mark feature is hidden in current workspace
-		if (this.plugin.workspaceManager?.isFeatureHidden("task-mark")) {
-			return;
-		}
 
 		this.titleEl.setText(
 			t("{{num}} Tasks", {
@@ -707,8 +703,6 @@ export class TaskView extends ItemView {
 	}
 
 	private createActionButtons() {
-		// Check if details-panel feature is hidden
-		if (!this.plugin.workspaceManager?.isFeatureHidden("details-panel")) {
 			this.detailsToggleBtn = this.addAction(
 				"panel-right-dashed",
 				t("Details"),
@@ -722,10 +716,7 @@ export class TaskView extends ItemView {
 				"is-active",
 				this.isDetailsVisible,
 			);
-		}
 
-		// Check if quick-capture feature is hidden
-		if (!this.plugin.workspaceManager?.isFeatureHidden("quick-capture")) {
 			this.addAction("notebook-pen", t("Capture"), () => {
 				const modal = new QuickCaptureModal(
 					this.plugin.app,
@@ -735,14 +726,7 @@ export class TaskView extends ItemView {
 				);
 				modal.open();
 			});
-		}
 
-		// Check if filter feature is hidden
-		if (this.plugin.workspaceManager?.isFeatureHidden("filter")) {
-			// Skip filter button creation
-			this.updateActionButtons();
-			return;
-		}
 
 		this.addAction("filter", t("Filter"), (e) => {
 			if (Platform.isDesktop) {

@@ -10,7 +10,6 @@ import { OnboardingLayout } from "./OnboardingLayout";
 import { IntroStep } from "./steps/IntroStep";
 import { ModeSelectionStep } from "./steps/ModeSelectionStep";
 import { FluentOverviewStep } from "./steps/FluentOverviewStep";
-import { FluentWorkspaceSelectorStep } from "./steps/FluentWorkspaceSelectorStep";
 import { FluentMainNavigationStep } from "./steps/FluentMainNavigationStep";
 import { FluentProjectSectionStep } from "./steps/FluentProjectSectionStep";
 import { FluentOtherViewsStep } from "./steps/FluentOtherViewsStep";
@@ -162,7 +161,7 @@ export class OnboardingView extends ItemView {
 					);
 					break;
 				case OnboardingStep.FLUENT_WS_SELECTOR:
-					FluentWorkspaceSelectorStep.render(
+					FluentMainNavigationStep.render(
 						headerEl,
 						contentEl,
 						this.controller,

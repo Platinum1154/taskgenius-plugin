@@ -31,7 +31,9 @@
 .tg-time-entry { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 16px; padding: 12px; border-bottom: 1px solid var(--background-modifier-border); border-inline-start: 3px solid var(--time-type-color); }
 .tg-time-entry-text { min-width: 0; }
 .tg-time-entry-description { white-space: pre-wrap; overflow-wrap: anywhere; }
-.tg-time-entry-type { display: inline-block; max-width: 100%; overflow-wrap: anywhere; margin-top: 6px; color: var(--time-type-color); font-size: var(--font-ui-small); }
+.tg-time-entry-type { display: block; max-width: 100%; overflow-wrap: anywhere; margin: 0 0 4px; color: var(--time-type-color, var(--text-normal)); font-size: var(--font-ui-medium); font-weight: 600; }
+.tg-time-entry-description { color: var(--text-muted); font-size: var(--font-ui-small); }
+.tg-time-record-dates { display: block; margin-top: 4px; }
 .tg-time-entry-period { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-variant-numeric: tabular-nums; font-size: var(--font-ui-small); }
 .tg-time-entry-period > span { color: var(--text-muted); }
 .tg-time-entry-actions { display: flex; gap: 2px; }
@@ -121,8 +123,6 @@
 .tg-time-batch-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tg-time-batch-row small { color: var(--text-muted); }
 .tg-time-batch-row strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tg-time-page[data-time-tab="categories"] .tg-time-categories-panel { flex: 1; }
-.tg-time-page[data-time-tab="categories"] .tg-time-timer { display: none; }
 .tg-time-entry-form select { max-width: 100%; }
 @media(max-width: 600px) {
  .tg-time-batch-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -144,7 +144,7 @@ body.is-phone .tg-time-clock { font-size: 16px; min-width: 8ch; margin: 0; }
 body.is-phone .tg-time-timer-controls > button { width: 40px; min-width: 40px; height: 40px; padding: 8px; border-radius: 6px; }
 body.is-phone .tg-time-timer-controls > button > span:last-child { display: none; }
 body.is-phone .tg-time-modebar { display: grid; grid-template-columns: minmax(0, 1fr) 40px 40px; gap: 4px; padding: 4px 8px; }
-body.is-phone .tg-time-view-tabs { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+body.is-phone .tg-time-view-tabs { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
 body.is-phone .tg-time-view-tabs button { min-width: 0; min-height: 36px; padding: 4px; font-size: 13px; border-radius: 6px; }
 body.is-phone .tg-time-view-tabs button span:last-child { overflow: hidden; text-overflow: ellipsis; }
 body.is-phone .tg-time-category-filter { grid-column: 1; width: 100%; max-width: none !important; min-height: 40px; margin: 0; font-size: 16px; border-radius: 6px; }
@@ -153,6 +153,60 @@ body.is-phone .tg-time-analysis-controls { grid-column: 1 / -1; grid-row: 3; }
 body.is-phone .tg-time-analysis-controls :is(input,select), body.is-phone .tg-time-categories-panel :is(input:not([type="checkbox"]),select), body.is-phone .tg-time-entry-modal :is(input,select,textarea) { font-size: 16px; min-height: 40px; }
 body.is-phone .tg-time-category-row { font-size: 14px; }
 body.is-phone .tg-time-catalog-heading { flex-wrap: wrap; }
-body.is-phone .tg-time-category-row > span:nth-child(2) { font-size: 12px; }
+body.is-phone .tg-time-category-count { font-size: 12px; }
 body.is-phone .tg-time-batch-toolbar > label:has(select) { flex: 1 1 160px; }
 body.is-phone .tg-time-batch-toolbar > button { min-height: 40px; }
+
+.tg-time-record-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
+.tg-time-record-controls label { display: flex; flex-direction: column; gap: 4px; font-size: var(--font-ui-small); min-width: 0; }
+.tg-time-record-controls select { max-width: 100%; }
+.tg-time-record-controls button { min-height: 30px; }
+.tg-time-record-group-heading { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; margin-top: 10px; padding: 10px 8px; border: 0; box-shadow: none; border-radius: 6px; background: var(--background-secondary); color: var(--text-normal); text-align: start; }
+.tg-time-group-name { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.tg-time-group-total { flex-shrink: 0; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.tg-time-category-fold { width: 28px; padding: 4px; background: transparent; box-shadow: none; flex-shrink: 0; }
+.tg-time-category-fold svg, .tg-time-record-group-heading svg { width: 16px; height: 16px; }
+.tg-time-color-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; border: 1px solid var(--background-modifier-border); }
+.tg-time-pie { display: block; width: min(100%,240px); margin-inline: auto; overflow: visible; }
+.tg-time-pie [role="button"], .tg-time-type-summary[role="button"], .tg-time-day-segment { cursor: pointer; }
+.tg-time-pie [role="button"]:hover { opacity: .8; }
+.tg-time-pie [role="button"]:focus-visible { outline: 2px solid var(--text-normal); outline-offset: 2px; }
+.tg-time-pie-legend { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.tg-time-pie-key { display: flex; align-items: center; gap: 8px; width: 100%; box-shadow: none; background: transparent; padding: 6px; height: auto; white-space: normal !important; text-align: start; }
+.tg-time-pie-key > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tg-time-pie-key strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tg-time-type-summary[role="button"] { padding: 6px; border-radius: 6px; }
+.tg-time-type-summary[role="button"]:hover { background: var(--background-modifier-hover); }
+.tg-time-daily-card { grid-column: 1 / -1; }
+.tg-time-day-stack { width: 100%; display: flex; flex-direction: column-reverse; overflow: hidden; border-radius: 4px 4px 0 0; }
+.tg-time-day-segment { width: 100%; flex-shrink: 0; }
+.tg-time-day-segment:hover { filter: brightness(1.2); }
+.tg-time-day-label { border: 0; box-shadow: none; background: transparent; padding: 4px; font-size: inherit; }
+.tg-time-details-modal { width: min(900px,94vw); }
+.tg-time-detail-total { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.tg-time-details-modal .tg-time-entry-actions button svg, .tg-time-categories-panel button svg { width: 16px; height: 16px; }
+.tg-time-categories-panel button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.settings-tab-section .tg-time-categories-panel { overflow: visible; padding: 8px 0 24px; }
+.settings-tab-section .tg-time-catalog-heading { flex-wrap: wrap; justify-content: flex-start; }
+.settings-tab-section .tg-time-catalog-heading h3 { margin-inline-end: auto; }
+.settings-tab-section .tg-time-category-row { display: grid; grid-template-columns: 16px minmax(0,1fr) auto auto auto; }
+.settings-tab-section .tg-time-category-row:has(.tg-time-category-fold) { grid-template-columns: 28px 16px minmax(0,1fr) auto auto auto; }
+.tg-time-entry-form input[type="color"] { width: 80px; height: 36px; padding: 3px; }
+@media(max-width: 600px) {
+ .settings-tab-section .tg-time-category-row, .settings-tab-section .tg-time-category-row:has(.tg-time-category-fold) { display: flex; flex-wrap: wrap; gap: 8px; }
+ .settings-tab-section .tg-time-category-row .tg-time-category-name { flex: 1 1 110px; }
+ .settings-tab-section .tg-time-category-row > button:not(.tg-time-category-fold) { width: 36px; min-height: 36px; }
+ .settings-tab-section .tg-time-category-row > button:not(.tg-time-category-fold) > span:last-child { display: none; }
+ .settings-tab-section .tg-time-batch-filters { grid-template-columns: minmax(0,1fr); }
+ .tg-time-details-modal .tg-time-entry-actions button { min-width: 36px; }
+ .tg-time-catalog-heading { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
+ .tg-time-catalog-heading h3 { grid-row: 1; grid-column: 1; min-width: 0; }
+ .tg-time-catalog-heading > button:last-child { grid-row: 1; grid-column: 2; }
+ .tg-time-catalog-heading > button:first-of-type { grid-row: 2; grid-column: 2; min-height: 40px; }
+ .tg-time-catalog-heading > button:first-of-type span:last-child { display: none; }
+ .tg-time-catalog-heading select { grid-row: 2; grid-column: 1; min-width: 0; width: 100%; max-width: 100%; }
+ .tg-time-record-controls { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+ .tg-time-record-controls select, .tg-time-record-controls button { width: 100%; min-width: 0; }
+ .tg-time-entry-period { max-width: 44vw; }
+ .tg-time-entry-period > span { overflow-wrap: anywhere; }
+}

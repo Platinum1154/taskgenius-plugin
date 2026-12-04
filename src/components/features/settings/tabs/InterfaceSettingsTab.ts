@@ -16,7 +16,7 @@ export function renderInterfaceSettingsTab(
 		.setName(t("User Interface"))
 		.setDesc(
 			t(
-				"Choose your preferred interface style and configure how Task Genius displays in your workspace."
+				"Choose your interface style and navigation layout"
 			)
 		)
 		.setHeading();
@@ -130,8 +130,6 @@ export function renderInterfaceSettingsTab(
 								interfaceStyle: "modern",
 								useWorkspaceSideLeaves: false,
 								fluentConfig: {
-									enableWorkspaces: true,
-									defaultWorkspace: "default",
 									maxOtherViewsBeforeOverflow: 5,
 								},
 							};
@@ -145,10 +143,10 @@ export function renderInterfaceSettingsTab(
 
 		// Use workspace side leaves for Sidebar & Details
 		new Setting(fluentSettingsContainer)
-			.setName(t("Use workspace side leaves"))
+			.setName(t("Use native side panes"))
 			.setDesc(
 				t(
-					"Use left/right workspace side leaves for Sidebar and Details. When enabled, the main fluent view won't render in-view sidebar or details."
+					"Use Obsidian side panes for the navigation panel"
 				)
 			)
 			.addToggle((toggle) => {
@@ -163,8 +161,6 @@ export function renderInterfaceSettingsTab(
 					}
 					if (!settingTab.plugin.settings.fluentView.fluentConfig) {
 						settingTab.plugin.settings.fluentView.fluentConfig = {
-							enableWorkspaces: true,
-							defaultWorkspace: "default",
 						};
 					}
 					// Store via 'any' to avoid typing constraints for experimental backfill

@@ -18,44 +18,6 @@ export class ComponentPreviewFactory {
 		// Header with workspace selector
 		const header = sidebar.createDiv({ cls: "fluent-sidebar-header" });
 
-		// Workspace selector with correct structure
-		const workspaceSelectorEl = header.createDiv();
-		const workspaceSelector = workspaceSelectorEl.createDiv({
-			cls: "workspace-selector",
-		});
-		const workspaceButton = workspaceSelector.createDiv({
-			cls: "workspace-selector-button",
-		});
-
-		const workspaceInfo = workspaceButton.createDiv({
-			cls: "workspace-info",
-		});
-		const workspaceIcon = workspaceInfo.createDiv({
-			cls: "workspace-icon",
-		});
-		workspaceIcon.style.backgroundColor = "#3498db";
-		setIcon(workspaceIcon, "layers");
-
-		const workspaceDetails = workspaceInfo.createDiv({
-			cls: "workspace-details",
-		});
-		const nameContainer = workspaceDetails.createDiv({
-			cls: "workspace-name-container",
-		});
-		nameContainer.createSpan({
-			text: t("Personal"),
-			cls: "workspace-name",
-		});
-		workspaceDetails.createDiv({
-			text: t("Workspace"),
-			cls: "workspace-label",
-		});
-
-		const dropdownIcon = workspaceButton.createDiv({
-			cls: "workspace-dropdown-icon",
-		});
-		setIcon(dropdownIcon, "chevron-down");
-
 		// New task button
 		const newTaskBtn = header.createEl("button", {
 			cls: "fluent-new-task-btn",

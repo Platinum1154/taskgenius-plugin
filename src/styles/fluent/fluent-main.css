@@ -47,6 +47,8 @@
 	border-bottom: 1px solid var(--background-modifier-border);
 }
 
+.fluent-sidebar-header > .fluent-new-task-btn { margin-top: 0; }
+
 /* Workspace Selector */
 .workspace-selector-button {
 	display: flex;

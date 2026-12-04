@@ -4,21 +4,14 @@ import {
 	setIcon,
 	Menu,
 	Notice,
-	Modal,
 	Platform,
 } from "obsidian";
-import { WorkspaceSelector } from "./WorkspaceSelector";
+
 import {
 	Project,
 	ProjectList,
 } from "@/components/features/fluent/components/ProjectList";
 import { FluentTaskNavigationItem } from "@/types/fluent-types";
-import { WorkspaceData } from "@/types/workspace";
-import {
-	onWorkspaceSwitched,
-	onWorkspaceDeleted,
-	onWorkspaceCreated,
-} from "@/components/features/fluent/events/ui-event";
 import TaskProgressBarPlugin from "@/index";
 import { t } from "@/translations/helper";
 import { ViewConfigModal } from "@/components/features/task/view/modals/ViewConfigModal";
@@ -30,11 +23,9 @@ import Sortable from "sortablejs";
 export class FluentSidebar extends Component {
 	private containerEl: HTMLElement;
 	private plugin: TaskProgressBarPlugin;
-	private workspaceSelector: WorkspaceSelector;
 	public projectList?: ProjectList;
 	private collapsed = false;
 	private sorting = false;
-	private currentWorkspaceId: string;
 	private isTreeView = false;
 	private otherViewsSection: HTMLElement | null = null;
 	private railEl: HTMLElement | null = null;
@@ -69,17 +60,8 @@ export class FluentSidebar extends Component {
 		this.containerEl = containerEl;
 		this.plugin = plugin;
 		this.collapsed = collapsed;
-		this.currentWorkspaceId =
-			plugin.workspaceManager?.getActiveWorkspace().id || "";
 	}
-
-	private isViewVisible(viewId: string): boolean {
-		const manager = this.plugin.workspaceManager;
-		if (!manager) return true;
-		const workspaceId =
-			this.currentWorkspaceId || manager.getActiveWorkspace()?.id;
-		return !manager.isViewHidden(viewId, workspaceId);
-	}
+	private isViewVisible(_viewId: string): boolean { return true; }
 
 	private destroySortables() {
 		this.sortables.forEach((s) => s.destroy());
@@ -173,16 +155,6 @@ export class FluentSidebar extends Component {
 			cls: "fluent-sidebar-header",
 		});
 
-		const workspaceSelectorEl = header.createDiv();
-		if (this.plugin.workspaceManager) {
-			this.workspaceSelector = new WorkspaceSelector(
-				workspaceSelectorEl,
-				this.plugin,
-				(workspaceId: string) =>
-					this.handleWorkspaceChange(workspaceId),
-			);
-		}
-
 		// New Task Button
 		const newTaskBtn = header.createEl("button", {
 			cls: "fluent-new-task-btn",
@@ -213,9 +185,7 @@ export class FluentSidebar extends Component {
 
 		// Projects section
 		const isProjectsHidden =
-			this.plugin.workspaceManager?.isSidebarComponentHidden(
-				"projects-list",
-			);
+			false;
 
 		if (!isProjectsHidden) {
 			const projectsSection = content.createDiv({
@@ -287,9 +257,7 @@ export class FluentSidebar extends Component {
 
 		// Bottom views section (Other Views / Custom Views)
 		const isOtherViewsHidden =
-			this.plugin.workspaceManager?.isSidebarComponentHidden(
-				"other-views",
-			);
+			false;
 
 		if (!isOtherViewsHidden) {
 			const allBottomItems = this.getViewItems("bottom");
@@ -317,16 +285,6 @@ export class FluentSidebar extends Component {
 		// Clear existing content
 		this.railEl.empty();
 
-		// Workspace menu button
-		const wsBtn = this.railEl.createDiv({
-			cls: "fluent-rail-btn",
-			attr: { "aria-label": t("Workspace") },
-		});
-		setIcon(wsBtn, "layers");
-		this.registerDomEvent(wsBtn, "click", (e) =>
-			this.showWorkspaceMenuWithManager(e as MouseEvent),
-		);
-
 		// Top region view icons
 		this.getViewItems("top").forEach((item) => {
 			this.renderRailButton(item);
@@ -334,9 +292,7 @@ export class FluentSidebar extends Component {
 
 		// Bottom region view icons with overflow menu
 		if (
-			!this.plugin.workspaceManager?.isSidebarComponentHidden(
-				"other-views",
-			)
+			!false
 		) {
 			const bottomItems = this.getViewItems("bottom");
 			bottomItems.forEach((item) => this.renderRailButton(item));
@@ -344,9 +300,7 @@ export class FluentSidebar extends Component {
 
 		// Projects menu button
 		if (
-			!this.plugin.workspaceManager?.isSidebarComponentHidden(
-				"projects-list",
-			)
+			!false
 		) {
 			const projBtn = this.railEl.createDiv({
 				cls: "fluent-rail-btn",
@@ -527,28 +481,6 @@ export class FluentSidebar extends Component {
 		} else {
 			this.render();
 		}
-
-		// Subscribe to workspace events
-		if (this.plugin.workspaceManager) {
-			this.registerEvent(
-				onWorkspaceSwitched(this.plugin.app, (payload) => {
-					this.currentWorkspaceId = payload.workspaceId;
-					this.render();
-				}),
-			);
-
-			this.registerEvent(
-				onWorkspaceDeleted(this.plugin.app, () => {
-					this.render();
-				}),
-			);
-
-			this.registerEvent(
-				onWorkspaceCreated(this.plugin.app, () => {
-					this.render();
-				}),
-			);
-		}
 	}
 
 	onunload() {
@@ -568,116 +500,6 @@ export class FluentSidebar extends Component {
 			// Just toggle the class for mobile
 			this.containerEl.toggleClass("is-collapsed", collapsed);
 		}
-	}
-
-	private async handleWorkspaceChange(workspaceId: string) {
-		if (this.plugin.workspaceManager) {
-			await this.plugin.workspaceManager.setActiveWorkspace(workspaceId);
-			this.currentWorkspaceId = workspaceId;
-		}
-	}
-
-	private showWorkspaceMenuWithManager(event: MouseEvent) {
-		if (!this.plugin.workspaceManager) return;
-
-		const menu = new Menu();
-		const workspaces = this.plugin.workspaceManager.getAllWorkspaces();
-		const currentWorkspace =
-			this.plugin.workspaceManager.getActiveWorkspace();
-
-		workspaces.forEach((w) => {
-			menu.addItem((item) => {
-				const isDefault =
-					this.plugin.workspaceManager?.isDefaultWorkspace(w.id);
-				const title = isDefault ? `${w.name}` : w.name;
-
-				item.setTitle(title)
-					.setIcon("layers")
-					.onClick(async () => {
-						await this.handleWorkspaceChange(w.id);
-					});
-				if (w.id === currentWorkspace.id) item.setChecked(true);
-			});
-		});
-
-		menu.addSeparator();
-		menu.addItem((item) => {
-			item.setTitle(t("Create Workspace"))
-				.setIcon("plus")
-				.onClick(() => this.showCreateWorkspaceDialog());
-		});
-
-		menu.showAtMouseEvent(event);
-	}
-
-	private showCreateWorkspaceDialog() {
-		class CreateWorkspaceModal extends Modal {
-			private nameInput: HTMLInputElement;
-
-			constructor(
-				private plugin: TaskProgressBarPlugin,
-				private onCreated: () => void,
-			) {
-				super(plugin.app);
-			}
-
-			onOpen() {
-				const { contentEl } = this;
-				contentEl.createEl("h2", { text: t("Create New Workspace") });
-
-				const inputContainer = contentEl.createDiv();
-				inputContainer.createEl("label", {
-					text: t("Workspace Name:"),
-				});
-				this.nameInput = inputContainer.createEl("input", {
-					type: "text",
-					placeholder: t("Enter workspace name..."),
-				});
-
-				const buttonContainer = contentEl.createDiv({
-					cls: "modal-button-container",
-				});
-				const createButton = buttonContainer.createEl("button", {
-					text: t("Create"),
-				});
-				const cancelButton = buttonContainer.createEl("button", {
-					text: t("Cancel"),
-				});
-
-				createButton.addEventListener("click", async () => {
-					const name = this.nameInput.value.trim();
-					if (name && this.plugin.workspaceManager) {
-						await this.plugin.workspaceManager.createWorkspace(
-							name,
-						);
-						new Notice(
-							t('Workspace "{{name}}" created', {
-								interpolation: {
-									name: name,
-								},
-							}),
-						);
-						this.onCreated();
-						this.close();
-					} else {
-						new Notice(t("Please enter a workspace name"));
-					}
-				});
-
-				cancelButton.addEventListener("click", () => {
-					this.close();
-				});
-
-				this.nameInput.focus();
-			}
-
-			onClose() {
-				const { contentEl } = this;
-				contentEl.empty();
-			}
-		}
-
-		new CreateWorkspaceModal(this.plugin, () => this.render()).open();
 	}
 
 	private showProjectMenu(event: MouseEvent) {
@@ -944,16 +766,6 @@ export class FluentSidebar extends Component {
 		// Apply to any element that carries this view id (works in both modes)
 		const activeEls = this.containerEl.querySelectorAll<HTMLElement>("[data-view-id]");
 		activeEls.forEach(el => { if (el.dataset.viewId === viewId) el.addClass("is-active"); });
-	}
-
-	public updateWorkspace(workspaceOrId: string | WorkspaceData) {
-		const workspaceId =
-			typeof workspaceOrId === "string"
-				? workspaceOrId
-				: workspaceOrId.id;
-		this.currentWorkspaceId = workspaceId;
-		this.workspaceSelector?.setWorkspace(workspaceId);
-		this.projectList?.refresh();
 	}
 
 	/**

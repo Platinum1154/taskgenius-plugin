@@ -1,8 +1,9 @@
 import { App, Component, Modal, setIcon } from "obsidian";
 import { t } from "@/translations/helper";
-import { analyzeTime, categoryPath, formatDuration, matchesTimeCategory, newTimeId, TimeCategory, TimeEntry } from "./model";
+import { analyzeTime, categoryColor, categoryPath, formatDuration, matchesTimeCategory, newTimeId, TimeCategory, TimeEntry } from "./model";
 import { createCategorySelect, fillCategorySelect, timeTypeLabel } from "./categories";
 import { TimeTrackingStore } from "./store";
+import { renderTimeRecordGroups, TimeRecordDisplay, timeRecordControls, timeRecordText } from "./record-display";
 
 function action(parent: HTMLElement, label: string, icon: string, run: () => void): HTMLButtonElement {
 	const button = parent.createEl("button", { attr: { type: "button", "aria-label": label } });
@@ -16,7 +17,8 @@ export class TimeCategoryEditModal extends Modal {
 		this.modalEl.addClass("tg-time-entry-modal");
 		this.setTitle(t(this.remove ? "Remove time category" : this.original ? "Edit time category" : "Add time category"));
 		const form = this.contentEl.createEl("form", { cls: "tg-time-entry-form" });
-		let name: HTMLInputElement | undefined, parent: HTMLSelectElement | undefined, destination: HTMLSelectElement | undefined;
+		let name: HTMLInputElement | undefined, parent: HTMLSelectElement | undefined, destination: HTMLSelectElement | undefined, color: HTMLInputElement | undefined;
+		let chosenColor = this.original?.color;
 		if (this.remove) {
 			const removed = expected.filter(item => item.id === this.original!.id || item.parentId === this.original!.id);
 			const types = new Set(removed.map(item => categoryPath(item, expected)));
@@ -32,6 +34,17 @@ export class TimeCategoryEditModal extends Modal {
 			for (const item of expected.filter(item => item.parentId === null && item.id !== this.original?.id)) parent.createEl("option", { attr: { value: item.id }, text: item.name });
 			parent.value = this.original?.parentId || "";
 			if (this.original && expected.some(item => item.parentId === this.original!.id)) parent.disabled = true;
+			const colorField = form.createEl("label", { text: t("Category color") });
+			color = colorField.createEl("input", { attr: { type: "color", "aria-label": t("Category color") } });
+			const previewColor = () => {
+				const draft = { id: this.original?.id || "__preview__", name: name!.value, parentId: parent!.value || null, ...(chosenColor ? { color: chosenColor } : {}) };
+				const catalog = [...expected.filter(item => item.id !== draft.id), draft];
+				color!.value = categoryColor(categoryPath(draft, catalog), catalog);
+			}; previewColor();
+			color.addEventListener("input", () => { chosenColor = color!.value; });
+			action(colorField, t("Use default color"), "rotate-ccw", () => { chosenColor = undefined; previewColor(); });
+			parent.addEventListener("change", previewColor); name.addEventListener("input", previewColor);
+
 		}
 		const error = form.createDiv({ cls: "tg-time-error", attr: { role: "alert" } }); error.hide();
 		const actions = form.createDiv({ cls: "tg-time-modal-actions" }); action(actions, t("Cancel"), "x", () => this.close());
@@ -42,7 +55,7 @@ export class TimeCategoryEditModal extends Modal {
 			busy = true; save.disabled = true;
 			try {
 				if (this.remove) await this.store.removeCategory(this.original!.id, destination!.value, expected);
-				else await this.store.saveCategory({ id: this.original?.id || newTimeId(), name: name!.value.trim(), parentId: parent!.value || null }, expected);
+				else await this.store.saveCategory({ id: this.original?.id || newTimeId(), name: name!.value.trim(), parentId: parent!.value || null, ...(chosenColor ? { color: chosenColor } : {}) }, expected);
 				this.close();
 			} catch (failure) { error.setText(t(failure instanceof Error ? failure.message : "Time entry was not saved")); error.show(); }
 			finally { busy = false; save.disabled = false; }
@@ -84,11 +97,24 @@ export class TimeCategoryManager extends Component {
 	private matching: TimeEntry[] = [];
 	private limit = 100;
 	private signature = "";
-	constructor(private app: App, private store: TimeTrackingStore, parent: HTMLElement) { super(); this.containerEl = parent.createDiv({ cls: "tg-time-categories-panel", attr: { role: "tabpanel" } }); }
+	private display: TimeRecordDisplay;
+	private catalogToggle: HTMLButtonElement;
+	private errorEl: HTMLElement;
+	constructor(private app: App, private store: TimeTrackingStore, parent: HTMLElement, private mode: "catalog" | "records" | "both" = "both") { super(); this.display = new TimeRecordDisplay(app, "batch"); this.containerEl = parent.createDiv({ cls: "tg-time-categories-panel", attr: { role: "tabpanel" } }); }
 	onload(): void {
+		this.errorEl = this.containerEl.createDiv({ cls: "tg-time-error", attr: { role: "alert" } }); this.errorEl.hide();
+		this.containerEl.dataset.managerMode = this.mode;
+		if (this.mode !== "records") {
 		const header = this.containerEl.createDiv({ cls: "tg-time-catalog-heading" }); header.createEl("h3", { text: t("Time categories") });
+		this.catalogToggle = action(header, t("Collapse category catalog"), "chevrons-up-down", () => { this.display.preferences.catalogClosed = !this.display.preferences.catalogClosed; this.display.save(); this.render(true); });
+		const sort = header.createEl("select", { attr: { "aria-label": t("Sort time categories") } });
+		for (const [value, label] of [["manual", "Original category order"], ["name", "Category name"], ["count", "Most records first"]]) sort.createEl("option", { attr: { value }, text: t(label) });
+		sort.value = this.display.preferences.catalogSort;
+		this.registerDomEvent(sort, "change", () => { this.display.preferences.catalogSort = sort.value as "manual" | "name" | "count"; this.display.save(); this.render(true); });
 		action(header, t("Add time category"), "plus", () => new TimeCategoryEditModal(this.app, this.store).open());
 		this.catalog = this.containerEl.createDiv({ cls: "tg-time-catalog" });
+		}
+		if (this.mode !== "catalog") {
 		this.containerEl.createEl("h3", { text: t("Batch organize time records") });
 		const filters = this.containerEl.createDiv({ cls: "tg-time-batch-filters" });
 		this.source = filters.createEl("label", { text: t("Source category") }).createEl("select", { attr: { "aria-label": t("Source category") } });
@@ -106,21 +132,43 @@ export class TimeCategoryManager extends Component {
 			if (entries.length) new MoveTimeEntriesModal(this.app, this.store, entries, this.destination.value, () => { this.selected.clear(); this.renderRows(); }).open();
 		});
 		this.rows = this.containerEl.createDiv({ cls: "tg-time-batch-rows" });
+		}
 		this.register(this.store.subscribe(() => this.render())); this.render();
+		void this.store.refresh().catch(() => {});
 	}
-	private render(): void {
+	private render(force = false): void {
+		this.errorEl.empty(); this.errorEl.toggle(!!this.store.error);
+		if (this.store.error) { this.errorEl.createSpan({ text: t(this.store.error.message) }); action(this.errorEl, t("Retry"), "refresh-cw", () => { void this.store.refresh().catch(() => {}); }); }
 		const state = this.store.snapshot, signature = JSON.stringify(state);
-		if (signature === this.signature) return; this.signature = signature;
-		fillCategorySelect(this.source, state, this.source.value, true); fillCategorySelect(this.destination, state, this.destination.value);
+		if (!force && signature === this.signature) return; this.signature = signature;
+		if (this.source) fillCategorySelect(this.source, state, this.source.value, true);
+		if (this.destination) fillCategorySelect(this.destination, state, this.destination.value);
+		if (this.catalog) {
 		this.catalog.empty();
 		const categories = state.categories || [];
+		this.catalog.toggle(!this.display.preferences.catalogClosed);
+		this.catalogToggle.setAttribute("aria-expanded", String(!this.display.preferences.catalogClosed));
+		this.catalogToggle.setAttribute("aria-label", t(this.display.preferences.catalogClosed ? "Expand category catalog" : "Collapse category catalog"));
+		this.catalogToggle.querySelector("span:last-child")!.setText(t(this.display.preferences.catalogClosed ? "Expand category catalog" : "Collapse category catalog"));
 		if (!categories.length) this.catalog.createDiv({ cls: "tg-time-empty", text: t("Add categories here, then choose them when recording") });
-		for (const root of categories.filter(item => item.parentId === null)) for (const item of [root, ...categories.filter(row => row.parentId === root.id)]) {
-			const path = categoryPath(item, categories), row = this.catalog.createDiv({ cls: `tg-time-category-row${item.parentId ? " is-child" : ""}` });
+		const count = (item: TimeCategory) => state.entries.filter(entry => matchesTimeCategory(entry.type, categoryPath(item, categories))).length;
+		const sorted = (items: TimeCategory[]) => [...items].sort((a, b) => this.display.preferences.catalogSort === "name" ? a.name.localeCompare(b.name, undefined, { numeric: true }) : this.display.preferences.catalogSort === "count" ? count(b) - count(a) || a.name.localeCompare(b.name) : 0);
+		for (const root of sorted(categories.filter(item => item.parentId === null))) {
+		const children = sorted(categories.filter(item => item.parentId === root.id));
+		for (const item of [root, ...(this.display.isCollapsed(`catalog:${root.id}`) ? [] : children)]) {
+			const row = this.catalog.createDiv({ cls: `tg-time-category-row${item.parentId ? " is-child" : ""}` });
+			if (item === root && children.length) {
+				const fold = action(row, root.name, this.display.isCollapsed(`catalog:${root.id}`) ? "chevron-right" : "chevron-down", () => { this.display.toggle(`catalog:${root.id}`); this.render(true); });
+				fold.addClass("tg-time-category-fold"); fold.setAttribute("aria-expanded", String(!this.display.isCollapsed(`catalog:${root.id}`)));
+				fold.querySelector("span:last-child")!.remove();
+			}
+			const swatch = row.createSpan({ cls: "tg-time-color-swatch" }); swatch.style.backgroundColor = categoryColor(categoryPath(item, categories), categories);
 			row.createSpan({ cls: "tg-time-category-name", text: item.parentId ? `↳ ${item.name}` : item.name });
-			row.createSpan({ text: `${state.entries.filter(entry => matchesTimeCategory(entry.type, path)).length} ${t("Recorded periods")}` });
+			row.createSpan({ cls: "tg-time-category-count", text: `${count(item)} ${t("Recorded periods")}` });
 			action(row, t("Edit time category"), "pencil", () => new TimeCategoryEditModal(this.app, this.store, item).open());
 			action(row, t("Remove time category"), "trash-2", () => new TimeCategoryEditModal(this.app, this.store, item, true).open());
+		}
+		}
 		}
 		this.renderRows();
 	}
@@ -129,6 +177,7 @@ export class TimeCategoryManager extends Component {
 		this.search.value = query; this.selected.clear(); this.limit = 100; this.renderRows();
 	}
 	private renderRows(): void {
+		if (!this.rows) return;
 		const state = this.store.snapshot;
 		const from = this.from.value ? new Date(`${this.from.value}T00:00:00`).getTime() : -Infinity;
 		const end = this.to.value ? new Date(`${this.to.value}T00:00:00`) : null; end?.setDate(end.getDate() + 1);
@@ -137,15 +186,17 @@ export class TimeCategoryManager extends Component {
 		this.count.setText(`${this.selected.size} / ${this.matching.length}`); this.move.disabled = !this.selected.size;
 		this.selectAll.checked = !!this.matching.length && this.selected.size === this.matching.length; this.selectAll.indeterminate = !!this.selected.size && !this.selectAll.checked;
 		this.rows.empty();
+		timeRecordControls(this.rows, this.display, () => this.renderRows());
 		if (!this.matching.length) this.rows.createDiv({ cls: "tg-time-empty", text: t("No time entries in this range") });
-		for (const entry of this.matching.slice(0, this.limit)) {
-			const row = this.rows.createEl("label", { cls: "tg-time-batch-row" });
+		const more = renderTimeRecordGroups(this.rows, this.matching.map(entry => ({ entry, duration: Date.parse(entry.end) - Date.parse(entry.start) })), this.display, this.limit, () => this.renderRows(), (parent, { entry }) => {
+			const row = parent.createEl("label", { cls: "tg-time-batch-row" });
 			const checkbox = row.createEl("input", { attr: { type: "checkbox", "aria-label": entry.description || timeTypeLabel(entry.type) } }); checkbox.checked = this.selected.has(entry.id);
 			checkbox.addEventListener("change", () => { if (checkbox.checked) this.selected.add(entry.id); else this.selected.delete(entry.id); this.count.setText(`${this.selected.size} / ${this.matching.length}`); this.move.disabled = !this.selected.size; this.selectAll.checked = this.selected.size === this.matching.length; this.selectAll.indeterminate = !!this.selected.size && !this.selectAll.checked; });
-			const text = row.createDiv(); text.createDiv({ text: entry.description || t("No description") }); text.createEl("small", { text: `${timeTypeLabel(entry.type)} · ${new Date(entry.start).toLocaleString()} – ${new Date(entry.end).toLocaleString()}` });
+			row.style.setProperty("--time-type-color", categoryColor(entry.type, state.categories));
+			timeRecordText(row, entry, true);
 			row.createEl("strong", { text: formatDuration(Date.parse(entry.end) - Date.parse(entry.start)) });
-		}
-		if (this.matching.length > this.limit) action(this.rows, t("Show more records"), "chevron-down", () => { this.limit += 100; this.renderRows(); });
+		});
+		if (more) action(this.rows, t("Show more records"), "chevron-down", () => { this.limit += 100; this.renderRows(); });
 	}
 	onunload(): void { this.containerEl.remove(); }
 }
