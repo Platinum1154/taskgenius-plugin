@@ -39,7 +39,7 @@ body.is-phone .full-calendar-container .calendar-nav button { height: 28px !impo
 body.is-phone .full-calendar-container .calendar-current-date { font-size: 12px !important; font-weight: 500; line-height: 14px; text-align: center; white-space: normal; overflow: visible; text-overflow: clip; min-width: 0; max-width: none; }
 body.is-phone .full-calendar-container .calendar-view-switcher { width: auto; margin: 0; }
 body.is-phone .full-calendar-container .calendar-segmented-control { display: none !important; }
-body.is-phone .full-calendar-container .calendar-view-switcher :is(select,.dropdown) { display: block !important; height: 28px !important; min-height: 28px !important; max-width: 82px; padding: 2px 16px 2px 4px !important; font-size: 12px; border-radius: 4px; }
+body.is-phone .full-calendar-container .calendar-view-switcher :is(select,.dropdown) { display: block !important; height: 28px !important; min-height: 28px !important; max-width: 82px; padding: 2px 16px 2px 4px !important; font-size: 16px; border-radius: 4px; }
 body.is-phone .full-calendar-container .calendar-view-switcher > div:has(select) { display: block !important; }
 body.is-phone .full-calendar-container .tg-month-header { min-height: 26px; }
 body.is-phone .full-calendar-container .tg-month-header-cell { font-size: 11px; line-height: 18px; padding: 4px 2px; }

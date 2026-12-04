@@ -242,6 +242,7 @@ body.is-phone .tg-time-pie { width: 112px; }
 body.is-phone .tg-time-pie-key { font-size: 12px; min-height: 28px; height: auto; gap: 4px; }
 body.is-phone .tg-time-controls-modal .tg-time-timer { display: grid; grid-template-columns: minmax(96px,1fr) auto; }
 body.is-phone .tg-time-controls-modal .tg-time-analysis-controls { display: flex !important; }
+body.is-phone .tg-time-controls-modal :is(input,select,textarea) { font-size: 16px !important; }
 @media(max-width: 600px) {
  .settings-tab-section .tg-time-category-row, .settings-tab-section .tg-time-category-row:has(.tg-time-category-fold) { display: flex; flex-wrap: wrap; gap: 8px; }
  .settings-tab-section .tg-time-category-row .tg-time-category-name { flex: 1 1 110px; }
