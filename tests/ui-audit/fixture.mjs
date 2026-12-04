@@ -20,7 +20,12 @@ export class DropdownComponent {
 }
 export class ItemView extends Component { constructor(leaf){super();this.leaf=leaf;} }
 export class SearchComponent {
-  constructor(root){this.inputEl=root.createEl('input');}
+  constructor(root){
+    this.containerEl=root.createDiv({cls:'search-input-container'});
+    this.inputEl=this.containerEl.createEl('input',{type:'search'});
+    this.clearButtonEl=this.containerEl.createDiv({cls:'search-input-clear-button',attr:{role:'button','aria-label':'Clear search'}});
+    this.clearButtonEl.addEventListener('click',()=>{this.inputEl.value='';this.inputEl.dispatchEvent(new this.inputEl.ownerDocument.defaultView.Event('input',{bubbles:true}));});
+  }
   setPlaceholder(value){this.inputEl.placeholder=value;return this;}
   setValue(value){this.inputEl.value=value;return this;}
   onChange(callback){this.inputEl.addEventListener('input',()=>callback(this.inputEl.value));return this;}
