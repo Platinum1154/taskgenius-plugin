@@ -3513,7 +3513,7 @@ const translations = {
 	"Collapse category catalog": "Collapse category catalog",
 	"Expand category catalog": "Expand category catalog",
 	"Sort time categories": "Sort time categories",
-	"Original category order": "Original category order",
+	"Original category order": "Manual order",
 	"Most records first": "Most records first",
 	"Use native side panes": "Use native side panes",
 	"Use Obsidian side panes for the navigation panel": "Use Obsidian side panes for the navigation panel",
@@ -3522,6 +3522,10 @@ const translations = {
 	"Use default color": "Use default color",
 	"Invalid category color": "Invalid category color",
 	"Time distribution": "Time distribution",
+	"Move category up": "Move category up",
+	"Move category down": "Move category down",
+	"Recording and filters": "Recording and filters",
+	"Switch view": "Switch view",
 };
 
 export default translations;

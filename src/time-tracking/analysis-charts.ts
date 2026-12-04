@@ -26,21 +26,24 @@ export function renderTimeCharts(parent: HTMLElement, totals: Array<[string, num
 	const pie = charts.createDiv({ cls: "tg-time-chart tg-time-pie-card" }); pie.createEl("h3", { text: t("Time distribution") });
 	const roots = pieCategoryTotals(totals, categories), total = totals.reduce((sum, [, duration]) => sum + duration, 0);
 	if (roots.length) {
+		const body = pie.createDiv({ cls: "tg-time-distribution-body" });
 		const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
-		svg.setAttribute("viewBox", "0 0 220 220"); svg.setAttribute("class", "tg-time-pie"); svg.setAttribute("role", "group"); svg.setAttribute("aria-label", t("Time distribution")); pie.appendChild(svg);
+		svg.setAttribute("viewBox", "0 0 220 220"); svg.setAttribute("class", "tg-time-pie"); svg.setAttribute("role", "group"); svg.setAttribute("aria-label", t("Time distribution")); body.appendChild(svg);
 		let angle = -Math.PI / 2;
-		const legend = pie.createDiv({ cls: "tg-time-pie-legend" });
+		const legend = body.createDiv({ cls: "tg-time-pie-legend" });
 		for (const [type, duration] of roots) {
 			const end = angle + duration / total * Math.PI * 2, color = categoryColor(type, categories);
 			const title = `${label(type)} · ${formatDuration(duration)} · ${Math.round(duration / total * 100)}%`;
 			const slice = document.createElementNS(ns, roots.length === 1 ? "circle" : "path");
-			if (roots.length === 1) { slice.setAttribute("cx", "110"); slice.setAttribute("cy", "110"); slice.setAttribute("r", "96"); }
-			else slice.setAttribute("d", `M110 110 L${110 + Math.cos(angle) * 96} ${110 + Math.sin(angle) * 96} A96 96 0 ${end - angle > Math.PI ? 1 : 0} 1 ${110 + Math.cos(end) * 96} ${110 + Math.sin(end) * 96} Z`);
-			slice.setAttribute("fill", color); slice.setAttribute("data-time-type", type); const tooltip = document.createElementNS(ns, "title"); tooltip.textContent = title; slice.appendChild(tooltip);
+			if (roots.length === 1) { slice.setAttribute("cx", "110"); slice.setAttribute("cy", "110"); slice.setAttribute("r", "76"); slice.setAttribute("fill", "none"); slice.setAttribute("stroke", color); slice.setAttribute("stroke-width", "32"); }
+			else { slice.setAttribute("d", `M${110 + Math.cos(angle) * 92} ${110 + Math.sin(angle) * 92} A92 92 0 ${end - angle > Math.PI ? 1 : 0} 1 ${110 + Math.cos(end) * 92} ${110 + Math.sin(end) * 92} L${110 + Math.cos(end) * 60} ${110 + Math.sin(end) * 60} A60 60 0 ${end - angle > Math.PI ? 1 : 0} 0 ${110 + Math.cos(angle) * 60} ${110 + Math.sin(angle) * 60} Z`); slice.setAttribute("fill", color); }
+			slice.setAttribute("data-time-type", type); const tooltip = document.createElementNS(ns, "title"); tooltip.textContent = title; slice.appendChild(tooltip);
 			clickable(slice, title, () => open(type, undefined, true)); svg.appendChild(slice); angle = end;
 			const item = legend.createEl("button", { cls: "tg-time-pie-key", attr: { type: "button", title } });
 			item.createSpan({ cls: "tg-time-color-swatch" }).style.backgroundColor = color; item.createSpan({ text: label(type) }); item.createEl("strong", { text: formatDuration(duration) }); item.addEventListener("click", () => open(type, undefined, true));
 		}
+		const center = document.createElementNS(ns, "text"); center.setAttribute("x", "110"); center.setAttribute("y", "112"); center.setAttribute("text-anchor", "middle"); center.setAttribute("class", "tg-time-ring-total"); center.textContent = formatDuration(total); svg.appendChild(center);
+		const caption = document.createElementNS(ns, "text"); caption.setAttribute("x", "110"); caption.setAttribute("y", "134"); caption.setAttribute("text-anchor", "middle"); caption.setAttribute("class", "tg-time-ring-caption"); caption.textContent = t("Duration"); svg.appendChild(caption);
 	} else pie.createDiv({ cls: "tg-time-empty", text: t("No time entries in this range") });
 	const types = charts.createDiv({ cls: "tg-time-chart" }); types.createEl("h3", { text: t("Time by type") });
 	for (const [type, duration] of totals) {

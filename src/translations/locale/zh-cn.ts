@@ -3330,7 +3330,7 @@ const translations = {
 	"Collapse category catalog": "折叠分类目录",
 	"Expand category catalog": "展开分类目录",
 	"Sort time categories": "分类排序",
-	"Original category order": "原有顺序",
+	"Original category order": "手动排序",
 	"Most records first": "记录数从多到少",
 	"Use native side panes": "使用原生侧栏布局",
 	"Use Obsidian side panes for the navigation panel": "使用 Obsidian 原生侧栏显示导航面板",
@@ -3339,6 +3339,10 @@ const translations = {
 	"Use default color": "使用默认颜色",
 	"Invalid category color": "分类颜色无效",
 	"Time distribution": "时间分布",
+	"Move category up": "上移分类",
+	"Move category down": "下移分类",
+	"Recording and filters": "记录与筛选",
+	"Switch view": "切换视图",
 };
 
 export default translations;

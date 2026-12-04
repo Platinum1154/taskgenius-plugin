@@ -5,6 +5,7 @@ export class Events {
   trigger(name, ...args) { for (const callback of this.handlers.get(name) ?? []) callback(...args); }
 }
 export class Component {
+  load() { this.onload?.(); }
   onload() {}
   onunload() {}
   children = []; cleanups = [];

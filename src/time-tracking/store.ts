@@ -180,6 +180,18 @@ export class TimeTrackingStore extends Component {
 		if (JSON.stringify(categories) !== JSON.stringify(expected)) throw new Error("Categories changed. Reopen this action");
 		return categories;
 	}
+	moveCategory(id: string, direction: "up" | "down", expected: TimeCategory[]): Promise<void> {
+		return this.mutate(state => {
+			const previous = this.checkCatalog(state, expected), item = previous.find(category => category.id === id);
+			if (!item) throw new Error("Categories changed. Reopen this action");
+			const peers = previous.filter(category => category.parentId === item.parentId), index = peers.findIndex(category => category.id === id), target = index + (direction === "up" ? -1 : 1);
+			if (target < 0 || target >= peers.length) return;
+			[peers[index], peers[target]] = [peers[target], peers[index]];
+			const roots = item.parentId === null ? peers : previous.filter(category => category.parentId === null);
+			state.categories = roots.flatMap(root => [root, ...(item.parentId === root.id ? peers : previous.filter(category => category.parentId === root.id))]);
+			state.types = state.categories.map(category => categoryPath(category, state.categories!));
+		});
+	}
 	saveCategory(category: TimeCategory, expected: TimeCategory[]): Promise<void> {
 		return this.mutate(state => {
 			const previous = this.checkCatalog(state, expected);

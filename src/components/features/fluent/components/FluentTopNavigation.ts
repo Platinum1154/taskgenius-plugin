@@ -14,6 +14,7 @@ import { t } from "@/translations/helper";
 import { Events, on } from "@/dataflow/events/Events";
 import { SavedTaskFilterModal } from "./SavedTaskFilterModal";
 import { savedTaskFilters } from "@/utils/task/saved-task-filters";
+import "@/styles/fluent/phone-compact.css";
 
 export type ViewMode = "list" | "kanban" | "tree" | "calendar";
 
@@ -255,6 +256,12 @@ export class TopNavigation extends Component {
 			cls: "fluent-view-tabs",
 		});
 		this.renderViewTabs();
+		const phoneModes = centerSection.createEl("button", { cls: "tg-phone-view-switcher", attr: { "aria-label": t("Switch view") } }); setIcon(phoneModes, "panels-top-left");
+		this.registerDomEvent(phoneModes, "click", event => {
+			const menu = new Menu(), names = { list: "List", tree: "Tree", kanban: "Kanban", calendar: "Calendar" };
+			for (const mode of this.availableModes) menu.addItem(item => item.setTitle(t(names[mode])).setChecked(mode === this.currentViewMode).onClick(() => { if (mode !== this.currentViewMode) this.selectViewMode(mode); }));
+			menu.showAtMouseEvent(event);
+		});
 		if (this.availableModes.length === 0) centerSection.hide();
 
 		// Right section - Notifications and Settings

@@ -160,8 +160,6 @@ export class TaskProgressBarSettingTab extends PluginSettingTab {
 			category: "workflow",
 		},
 
-		{ id: "time-categories", name: settingsText("Time categories"), icon: "folder-tree", category: "workflow" },
-		{ id: "time-records", name: settingsText("Batch organize time records"), icon: "list-filter", category: "workflow" },
 
 		{
 			id: "timeline-sidebar",
@@ -641,10 +639,6 @@ export class TaskProgressBarSettingTab extends PluginSettingTab {
 		// Independent time tracking
 		const timeTrackingSection = this.createTabSection("time-tracking");
 		this.displayTimeTrackingSettings(timeTrackingSection);
-		for (const [id, mode] of [["time-categories", "catalog"], ["time-records", "records"]] as const) {
-			const panel = new TimeCategoryManager(this.app, this.plugin.timeTrackingStore, this.createTabSection(id), mode);
-			this.timeSettingsPanels.push(panel); panel.load();
-		}
 
 
 		// Timeline Sidebar Tab
@@ -901,6 +895,6 @@ export class TaskProgressBarSettingTab extends PluginSettingTab {
 	// }
 
 	private renderTimeTrackingSettingsTab(containerEl: HTMLElement): void {
-		renderTimeTrackingSettingTab(this, containerEl);
+		this.timeSettingsPanels = renderTimeTrackingSettingTab(this, containerEl);
 	}
 }

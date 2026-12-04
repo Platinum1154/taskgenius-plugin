@@ -1,4 +1,4 @@
-import { App, Component, Modal, setIcon } from "obsidian";
+import { App, Component, Modal, Notice, setIcon } from "obsidian";
 import { t } from "@/translations/helper";
 import { analyzeTime, categoryColor, categoryPath, formatDuration, matchesTimeCategory, newTimeId, TimeCategory, TimeEntry } from "./model";
 import { createCategorySelect, fillCategorySelect, timeTypeLabel } from "./categories";
@@ -165,6 +165,17 @@ export class TimeCategoryManager extends Component {
 			const swatch = row.createSpan({ cls: "tg-time-color-swatch" }); swatch.style.backgroundColor = categoryColor(categoryPath(item, categories), categories);
 			row.createSpan({ cls: "tg-time-category-name", text: item.parentId ? `↳ ${item.name}` : item.name });
 			row.createSpan({ cls: "tg-time-category-count", text: `${count(item)} ${t("Recorded periods")}` });
+			if (this.display.preferences.catalogSort === "manual") {
+				const order = row.createDiv({ cls: "tg-time-category-order" }), peers = categories.filter(category => category.parentId === item.parentId), index = peers.findIndex(category => category.id === item.id);
+				for (const [direction, title, icon, disabled] of [["up", "Move category up", "arrow-up", index === 0], ["down", "Move category down", "arrow-down", index === peers.length - 1]] as const) {
+					const move = action(order, `${t(title)}: ${item.name}`, icon, async () => {
+						move.disabled = true;
+						try { await this.store.moveCategory(item.id, direction, categories); }
+						catch (error) { new Notice(t(error instanceof Error ? error.message : "Time entry was not saved")); }
+						finally { if (move.isConnected) move.disabled = disabled; }
+					}); move.disabled = disabled; move.querySelector("span:last-child")!.remove();
+				}
+			}
 			action(row, t("Edit time category"), "pencil", () => new TimeCategoryEditModal(this.app, this.store, item).open());
 			action(row, t("Remove time category"), "trash-2", () => new TimeCategoryEditModal(this.app, this.store, item, true).open());
 		}
