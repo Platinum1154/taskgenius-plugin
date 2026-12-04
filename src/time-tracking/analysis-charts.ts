@@ -23,7 +23,8 @@ export function pieCategoryTotals(totals: Array<[string, number]>, categories: T
 
 export function renderTimeCharts(parent: HTMLElement, totals: Array<[string, number]>, entries: TimeEntry[], categories: TimeCategory[], from: number, to: number, open: OpenDetails): void {
 	const charts = parent.createDiv({ cls: "tg-time-charts" });
-	const pie = charts.createDiv({ cls: "tg-time-chart tg-time-pie-card" }); pie.createEl("h3", { text: t("Time distribution") });
+	const overview = charts.createDiv({ cls: "tg-time-overview" });
+	const pie = overview.createDiv({ cls: "tg-time-chart tg-time-pie-card" }); pie.createEl("h3", { text: t("Time distribution") });
 	const roots = pieCategoryTotals(totals, categories), total = totals.reduce((sum, [, duration]) => sum + duration, 0);
 	if (roots.length) {
 		const body = pie.createDiv({ cls: "tg-time-distribution-body" });
@@ -45,15 +46,16 @@ export function renderTimeCharts(parent: HTMLElement, totals: Array<[string, num
 		const center = document.createElementNS(ns, "text"); center.setAttribute("x", "110"); center.setAttribute("y", "112"); center.setAttribute("text-anchor", "middle"); center.setAttribute("class", "tg-time-ring-total"); center.textContent = formatDuration(total); svg.appendChild(center);
 		const caption = document.createElementNS(ns, "text"); caption.setAttribute("x", "110"); caption.setAttribute("y", "134"); caption.setAttribute("text-anchor", "middle"); caption.setAttribute("class", "tg-time-ring-caption"); caption.textContent = t("Duration"); svg.appendChild(caption);
 	} else pie.createDiv({ cls: "tg-time-empty", text: t("No time entries in this range") });
-	const types = charts.createDiv({ cls: "tg-time-chart" }); types.createEl("h3", { text: t("Time by type") });
+	const types = charts.createDiv({ cls: "tg-time-chart tg-time-types-card" }); types.createEl("h3", { text: t("Time by type") });
+	const typeList = types.createDiv({ cls: "tg-time-type-list" });
 	for (const [type, duration] of totals) {
-		const row = types.createDiv({ cls: "tg-time-type-summary" });
+		const row = typeList.createDiv({ cls: "tg-time-type-summary" });
 		const title = `${label(type)} · ${formatDuration(duration)} · ${Math.round(duration / total * 100)}%`;
 		clickable(row, title, () => open(type)); row.dataset.timeType = type;
 		const heading = row.createDiv(); heading.createSpan({ text: label(type) }); heading.createSpan({ text: `${formatDuration(duration)} · ${Math.round(duration / total * 100)}%` });
 		const bar = row.createDiv({ cls: "tg-time-bar-track" }).createDiv({ cls: "tg-time-bar" }); bar.style.width = `${duration / total * 100}%`; bar.style.backgroundColor = categoryColor(type, categories);
 	}
-	const days = charts.createDiv({ cls: "tg-time-chart tg-time-daily-card" }); days.createEl("h3", { text: t("Daily time") });
+	const days = overview.createDiv({ cls: "tg-time-chart tg-time-daily-card" }); days.createEl("h3", { text: t("Daily time") });
 	const histogram = days.createDiv({ cls: "tg-time-histogram" }), breakdown = dailyCategoryTotals(entries, from, to);
 	const max = Math.max(1, ...breakdown.map(day => day.total));
 	if (!breakdown.length) days.createDiv({ cls: "tg-time-empty", text: t("No time entries in this range") });

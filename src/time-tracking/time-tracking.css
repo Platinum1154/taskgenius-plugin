@@ -261,3 +261,40 @@ body.is-phone .tg-time-controls-modal :is(input,select,textarea) { font-size: 16
  .tg-time-entry-period { max-width: 44vw; }
  .tg-time-entry-period > span { overflow-wrap: anywhere; }
 }
+
+/* Overview cards share a row; the long category breakdown no longer
+   stretches the ring card into an empty column. */
+.tg-time-charts { display: flex; flex-direction: column; gap: 12px; }
+.tg-time-overview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; align-items: stretch; }
+.tg-time-overview > .tg-time-chart { min-width: 0; }
+.tg-time-overview .tg-time-distribution-body { grid-template-columns: minmax(130px,200px) minmax(0,1fr); }
+.tg-time-overview .tg-time-pie { width: min(100%,200px); }
+.tg-time-overview .tg-time-daily-card { grid-column: auto; display: flex; flex-direction: column; }
+.tg-time-overview .tg-time-histogram { flex: 1; min-height: 150px; gap: 12px; }
+.tg-time-overview .tg-time-day { flex: 1 0 40px; max-width: 80px; }
+.tg-time-overview .tg-time-day-track { height: 120px; }
+.tg-time-overview .tg-time-day:first-child { margin-inline-start: auto; }
+.tg-time-overview .tg-time-day:last-child { margin-inline-end: auto; }
+.tg-time-type-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 24px; }
+.tg-time-type-list .tg-time-type-summary { padding: 8px 2px; margin: 0; min-width: 0; }
+.tg-time-type-list .tg-time-type-summary > div:first-child { align-items: center; line-height: 18px; }
+.tg-time-page .tg-time-pie-key { display: flex; height: auto; min-height: 28px; margin: 0; padding: 3px 4px; border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--text-normal); line-height: 18px; }
+.tg-time-page .tg-time-pie-key:hover { background: var(--background-modifier-hover) !important; }
+.tg-time-pie-key strong { text-align: end; font-variant-numeric: tabular-nums; }
+@media(max-width: 800px) {
+ .tg-time-overview { grid-template-columns: minmax(0,1fr); }
+ .tg-time-type-list { grid-template-columns: minmax(0,1fr); }
+}
+body.is-phone .tg-time-overview { gap: 8px; grid-template-columns: minmax(0,1fr); }
+body.is-phone .tg-time-chart { padding: 10px; }
+body.is-phone .tg-time-chart h3 { margin-bottom: 8px !important; line-height: 18px; }
+body.is-phone .tg-time-charts { gap: 8px; margin-top: 8px; }
+body.is-phone .tg-time-summary span { min-height: 26px; }
+body.is-phone .tg-time-summary > div { gap: 2px; padding-block: 2px; }
+body.is-phone .tg-time-type-list { grid-template-columns: minmax(0,1fr); }
+body.is-phone .tg-time-type-list .tg-time-type-summary { padding: 7px 0; }
+body.is-phone .tg-time-type-summary > div:first-child { gap: 8px; }
+body.is-phone .tg-time-page .tg-time-pie-key { min-height: 28px; padding: 2px; gap: 5px; font-size: 12px; }
+body.is-phone .tg-time-pie-key strong { flex: 0 0 5ch; }
+body.is-phone .tg-time-overview .tg-time-histogram { min-height: 140px; }
+body.is-phone .tg-time-overview .tg-time-day-track { height: 100px; }

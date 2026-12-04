@@ -153,6 +153,11 @@ test('structured searches and saved filters apply the same include and exclude r
  assert.deepEqual(manager.applyFilters(rows).map(item=>item.id),['other']);e.close();
 });
 
+test('native search container and clear button keep the same search callback path',()=>{
+ const e=environment(),root=document.body.createDiv(),queries=[],nav=new TopNavigation(root,e.plugin,value=>queries.push(value),()=>{},()=>{},()=>{},()=>{},[]);
+ const input=root.querySelector('.search-input-container input');input.value='Example';input.dispatchEvent(new window.Event('input'));root.querySelector('.search-input-clear-button').click();assert.equal(input.value,'');assert.deepEqual(queries,['Example','']);nav.unload();e.close();
+});
+
 test('compact phone view menu retains list/tree/kanban/calendar actions without repeated same-mode changes',()=>{
  const e=environment(),root=document.body.createDiv(),changes=[],nav=new TopNavigation(root,e.plugin,()=>{},mode=>changes.push(mode),()=>{},()=>{},()=>{});
  root.querySelector('.tg-phone-view-switcher').click();assert.equal(Menu.last.items.length,4);Menu.last.items.find(item=>item.title==='Tree').callback();assert.deepEqual(changes,['tree']);root.querySelector('.tg-phone-view-switcher').click();Menu.last.items.find(item=>item.title==='Tree').callback();assert.deepEqual(changes,['tree']);nav.unload();e.close();
@@ -789,11 +794,6 @@ test('the phone toolbar keeps its drawer toggle and closes on repeated backdrop 
    assert.ok(!root.classList.contains('drawer-open'));
   }
   if (process.env.TG_LAYOUT_DIR) {
-   const searchInput = top.querySelector('.fluent-search-container input');
-   const wrapper = document.createElement('div');
-   wrapper.className = 'search-input-container';
-   searchInput.replaceWith(wrapper);
-   wrapper.append(searchInput);
    fs.mkdirSync(process.env.TG_LAYOUT_DIR, {recursive: true});
    fs.writeFileSync(path.join(process.env.TG_LAYOUT_DIR, 'phone.html'), root.outerHTML);
   }
@@ -1134,7 +1134,6 @@ test('phone date metadata retains stored timestamps and explicit times in a host
   }
   assert.equal(content.querySelectorAll('.task-item').length,20);
   if (process.env.TG_LAYOUT_DIR) {
-   const input = toolbar.querySelector('input'),wrapper=document.createElement('div');wrapper.className='search-input-container';input.replaceWith(wrapper);wrapper.append(input);
    fs.mkdirSync(process.env.TG_LAYOUT_DIR,{recursive:true});
    fs.writeFileSync(path.join(process.env.TG_LAYOUT_DIR,'phone-forecast.html'),frame.outerHTML);
   }

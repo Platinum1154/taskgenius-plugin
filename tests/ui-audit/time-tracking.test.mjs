@@ -642,6 +642,14 @@ test('editing a parent color updates existing calendar blocks and open analysis 
  }finally{page?.unload();e.close();}
 });
 
+test('analysis keeps the overview together and the long type breakdown outside it without changing totals',async()=>{
+ const e=environment();let page;try{
+  const now=Date.now();await e.store.saveEntry(entry(now-7200000,now-3600000,'A'));await e.store.saveEntry(entry(now-3600000,now,'B'));
+  page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();page.activateTab('analysis');page.range='all';page.renderReport();
+  const charts=page.reportEl.querySelector('.tg-time-charts'),overview=charts.querySelector('.tg-time-overview'),types=charts.querySelector('.tg-time-types-card');assert.equal(charts.children[0],overview);assert.equal(charts.children[1],types);assert.ok(overview.querySelector('.tg-time-pie-card'));assert.ok(overview.querySelector('.tg-time-daily-card'));assert.equal(overview.contains(types),false);assert.ok(types.querySelector('.tg-time-type-list'));assert.equal(page.analysis().total,7200000);
+ }finally{page?.unload();e.close();}
+});
+
 test('analysis and bulk record text consistently place category before description',async()=>{
  const e=environment();let page;try{
   await e.store.saveEntry(entry(Date.now()-3600000,Date.now(),'Study','A description'));page=new TimeTrackingPage(e.app,e.store,document.body);page.onload();await flush();page.activateTab('analysis');
